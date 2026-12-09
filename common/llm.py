@@ -23,7 +23,8 @@ from tenacity import RetryCallState, Retrying, retry_if_exception, stop_after_at
 
 from common.config import CACHE_DIR, RPM_LIMITS
 
-TIMEOUT_S = 120
+TIMEOUT_S = 120          # 雲端單次 timeout
+OLLAMA_TIMEOUT_S = 300   # 本機 CPU 較慢
 MAX_ATTEMPTS = 5
 MIN_429_WAIT_S = 20
 MAX_BACKOFF_S = 120
@@ -231,6 +232,26 @@ def extract_json(text: str) -> str:
     return text
 
 
+_THINK_BLOCK_RE = re.compile(r"<think>.*?</think>\s*", re.DOTALL | re.IGNORECASE)
+
+
+def strip_think(text: str) -> str:
+    """刪掉 Qwen 等模型的 <think>...</think> 推理段落（含只剩結尾標籤、或未收尾的情況）。"""
+    text = _THINK_BLOCK_RE.sub("", text)
+    low = text.lower()
+    if "</think>" in low:                      # 只有結尾標籤：刪掉它之前的全部
+        text = text[low.rindex("</think>") + len("</think>"):]
+    elif low.lstrip().startswith("<think>"):   # 未收尾（被截斷）：整段都是推理
+        text = ""
+    return text.strip()
+
+
+def _is_qwen(model_id: str) -> bool:
+    return "qwen" in model_id.lower()
+
+
+_unsupported: Dict[str, set] = {}   # model -> 該端點不接受的參數（"reasoning" / "format"）
+
 _JSON_ONLY_HINT = "只輸出一個 JSON 物件，不要任何其他文字或 Markdown。Respond with a single JSON object only."
 
 
@@ -277,7 +298,11 @@ def _call_gemini(model_id: str, messages: List[dict], temperature: float,
     except Exception as e:  # 逾時、連線錯誤
         raise _CallError(f"{type(e).__name__}: {e}", retryable=True) from e
 
-    text = resp.text or ""
+    # 自己取文字段落（略過 thought / thought_signature），避免 resp.text 的警告
+    parts = []
+    if resp.candidates and resp.candidates[0].content and resp.candidates[0].content.parts:
+        parts = [pt.text for pt in resp.candidates[0].content.parts if pt.text and not pt.thought]
+    text = "".join(parts)
     usage = resp.usage_metadata
     tin = (usage.prompt_token_count or 0) if usage else 0
     tout = ((usage.candidates_token_count or 0) + (getattr(usage, "thoughts_token_count", 0) or 0)) if usage else 0
@@ -293,29 +318,49 @@ def _call_openai_compat(provider: str, model_id: str, messages: List[dict], temp
         key = os.getenv(key_env) if key_env else "ollama"
         if not key:
             raise _CallError(f"未設定 {key_env}")
+        timeout = OLLAMA_TIMEOUT_S if provider == "ollama" else TIMEOUT_S
         _clients[provider] = openai.OpenAI(base_url=base_url, api_key=key,
-                                           timeout=TIMEOUT_S, max_retries=0)
+                                           timeout=timeout, max_retries=0)
     client = _clients[provider]
+    unsupported = _unsupported.setdefault(f"{provider}/{model_id}", set())
+    qwen = _is_qwen(model_id)
 
-    def _do(msgs: List[dict], use_format: bool):
-        kwargs = dict(model=model_id, messages=msgs, temperature=temperature)
+    def _do():
+        msgs = [dict(m) for m in messages]
+        kwargs = dict(model=model_id, temperature=temperature)
         if seed is not None:
             kwargs["seed"] = seed
-        if use_format:
+        if json_mode and "format" not in unsupported:
             kwargs["response_format"] = {"type": "json_object"}
+        elif json_mode:
+            # 模型不支援 response_format：改在 prompt 要求只輸出 JSON，再自行擷取
+            msgs.append({"role": "user", "content": _JSON_ONLY_HINT})
+        if qwen:
+            # Qwen3 關閉思考模式：Groq 用 reasoning_effort=none；其他端點（或 Groq 不接受時）用 /no_think
+            if provider == "groq" and "reasoning" not in unsupported:
+                kwargs["extra_body"] = {"reasoning_effort": "none"}
+            else:
+                for m in reversed(msgs):
+                    if m["role"] == "user":
+                        m["content"] = m["content"].rstrip() + " /no_think"
+                        break
+        kwargs["messages"] = msgs
         return client.chat.completions.create(**kwargs)
 
     try:
-        try:
-            resp = _do(messages, json_mode)
-            fallback = False
-        except openai.BadRequestError as e:
-            if not json_mode:
-                raise
-            # 模型不支援 response_format：改在 prompt 要求只輸出 JSON，再自行擷取
-            msgs = list(messages) + [{"role": "user", "content": _JSON_ONLY_HINT}]
-            resp = _do(msgs, False)
-            fallback = True
+        while True:
+            try:
+                resp = _do()
+                break
+            except openai.BadRequestError as e:
+                # 依錯誤訊息逐一拿掉端點不接受的參數再試（不算重試次數）
+                msg = str(e).lower()
+                if qwen and provider == "groq" and "reasoning" not in unsupported and "reasoning" in msg:
+                    unsupported.add("reasoning")
+                elif json_mode and "format" not in unsupported:
+                    unsupported.add("format")
+                else:
+                    raise
     except openai.APIStatusError as e:
         ra = None
         try:
@@ -329,8 +374,8 @@ def _call_openai_compat(provider: str, model_id: str, messages: List[dict], temp
         raise _CallError(f"{type(e).__name__}: {e}", retryable=True) from e
 
     text = (resp.choices[0].message.content or "") if resp.choices else ""
-    if json_mode and fallback:
-        text = extract_json(text)
+    if json_mode and "format" in unsupported:
+        text = extract_json(strip_think(text))
     usage = resp.usage
     tin = (usage.prompt_tokens or 0) if usage else 0
     tout = (usage.completion_tokens or 0) if usage else 0
@@ -416,6 +461,7 @@ def call(model: str, messages: list[dict], *, temperature: float = 0.7, seed: in
     else:
         t0 = time.time()
         text, tin, tout = _invoke(provider, model, messages, temperature, seed, json_mode)
+        text = strip_think(text)
         latency = round(time.time() - t0, 3)
         cost = _cost(model, tin, tout)
         CACHE_DIR.mkdir(parents=True, exist_ok=True)

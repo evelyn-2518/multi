@@ -72,6 +72,8 @@ def validate_sop(sop: dict) -> list[str]:
 
     if not any(is_code_file(o) for s in model.steps for o in s.output):
         errors.append("至少要有一個步驟的 output 含程式檔（.py，且不是 test_*.py）")
+    if not any(is_test_file(o) for s in model.steps for o in s.output):
+        errors.append("至少要有一個步驟的 output 含測試檔（test_*.py），否則修正迴圈沒有測試可跑")
     return errors
 
 

@@ -63,8 +63,8 @@ def test_validate_good_sop():
 
 def test_validate_good_minimal_sop():
     sop = {"project": "calc", "steps": [
-        {"id": 10, "role": "工程師", "instruction": "實作", "input": ["requirement"],
-         "output": ["main.py"], "acceptance": "可執行"},
+        {"id": 10, "role": "工程師", "instruction": "實作並寫測試", "input": ["requirement"],
+         "output": ["main.py", "test_main.py"], "acceptance": "可執行"},
     ]}
     assert validate_sop(sop) == []
 
@@ -89,7 +89,10 @@ def test_validate_bad_structure_and_no_code_output():
          "output": ["test_x.py"], "acceptance": "ok"},
     ]}
     errors = validate_sop(sop)
-    assert any(".py" in e for e in errors)
+    assert any("程式檔" in e for e in errors)
+    no_test = copy.deepcopy(GOOD_SOP)
+    no_test["steps"] = no_test["steps"][:2]
+    assert any("test_" in e for e in validate_sop(no_test))
 
 
 # ---------------------------------------------------------------- family_of
@@ -106,8 +109,17 @@ def test_family_of_by_model_name_not_provider():
         "ollama/phi3": "Microsoft",
         "ollama/mistral": "Mistral",
         "groq/llama-3.3-70b-versatile": "Meta",
+        "openrouter/meta/muse-ember-1.1:free": "Meta",
         "ollama/dolphin-foo": None,   # 不可因 ollama/ 判成 Meta，也不可因 dolphin 判成 Microsoft
         "": None,
     }
     for model, expected in cases.items():
         assert family_of(model) == expected, model
+
+
+def test_strip_think():
+    from common.llm import strip_think
+    assert strip_think("<think>\n推理\n</think>\n\n{\"a\": 1}") == '{"a": 1}'
+    assert strip_think("推理…</think>答案") == "答案"
+    assert strip_think("<think>被截斷的推理") == ""
+    assert strip_think("沒有思考段落") == "沒有思考段落"

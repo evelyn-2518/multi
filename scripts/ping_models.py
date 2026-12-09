@@ -57,6 +57,9 @@ def check_config() -> list[str]:
             for m in models:
                 if fam(m) == main_fam:
                     warnings.append(f"{kind}模型 {m} 與主模型 {config.MAIN_MODEL} 同家族（{main_fam}）")
+    overlap = set(config.REVIEWER_MODELS) & set(config.JUDGE_MODELS)
+    if overlap:
+        warnings.append(f"審核模型與評分模型重疊：{', '.join(sorted(overlap))}")
     rev_fams = [fam(m) for m in config.REVIEWER_MODELS]
     if len(rev_fams) == 2 and rev_fams[0] and rev_fams[0] == rev_fams[1]:
         warnings.append(f"兩個審核模型同家族（{rev_fams[0]}），建議改用不同家族")
@@ -102,6 +105,8 @@ def main() -> int:
             try:
                 out = call(model, [{"role": "user", "content": content}], temperature=0, seed=seed,
                            log_path=args.log, step="ping", role=source, json_mode=json_mode)
+                if "<think>" in out.lower():
+                    raise ValueError("回應中仍有 <think>")
                 if json_mode:
                     json.loads(out)
                 snippet = " ".join(out.split())[:60]

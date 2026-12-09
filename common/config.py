@@ -52,7 +52,7 @@ _FAMILY_PATTERNS = [
     (re.compile(r"gemini|gemma"), "Google"),
     (re.compile(r"(?<![a-z])phi"), "Microsoft"),  # 避免誤判 dolphin 之類
     (re.compile(r"mistral"), "Mistral"),
-    (re.compile(r"llama"), "Meta"),
+    (re.compile(r"muse|llama"), "Meta"),
 ]
 _PROVIDER_PREFIXES = ("groq/", "openrouter/", "ollama/")
 
