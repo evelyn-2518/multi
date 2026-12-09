@@ -45,8 +45,21 @@ def check_config() -> list[str]:
         warnings.append(f"REVIEWER_MODELS 應為 2 個，目前 {len(config.REVIEWER_MODELS)} 個")
     if len(config.JUDGE_MODELS) != 3:
         warnings.append(f"JUDGE_MODELS 應為 3 個，目前 {len(config.JUDGE_MODELS)} 個")
-    if config.MAIN_MODEL and any("gemini" in m or "gemma" in m for m in config.REVIEWER_MODELS + config.JUDGE_MODELS):
-        warnings.append("審核／評分模型不可與主模型（Google）同家族")
+    fam = config.family_of
+    all_models = [m for m in [config.MAIN_MODEL, config.FALLBACK_MAIN_MODEL]
+                  + config.REVIEWER_MODELS + config.JUDGE_MODELS if m]
+    for m in dict.fromkeys(all_models):
+        if fam(m) is None:
+            warnings.append(f"無法從名稱判斷 {m} 的家族，請人工確認")
+    main_fam = fam(config.MAIN_MODEL) if config.MAIN_MODEL else None
+    if main_fam:
+        for kind, models in (("審核", config.REVIEWER_MODELS), ("評分", config.JUDGE_MODELS)):
+            for m in models:
+                if fam(m) == main_fam:
+                    warnings.append(f"{kind}模型 {m} 與主模型 {config.MAIN_MODEL} 同家族（{main_fam}）")
+    rev_fams = [fam(m) for m in config.REVIEWER_MODELS]
+    if len(rev_fams) == 2 and rev_fams[0] and rev_fams[0] == rev_fams[1]:
+        warnings.append(f"兩個審核模型同家族（{rev_fams[0]}），建議改用不同家族")
     for m in config.REVIEWER_MODELS + config.JUDGE_MODELS + [config.MAIN_MODEL]:
         if m and m.startswith("openrouter/") and not m.endswith(":free"):
             warnings.append(f"{m} 不是 :free 模型（違反全免費規則）")

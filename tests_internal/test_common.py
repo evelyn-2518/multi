@@ -90,3 +90,24 @@ def test_validate_bad_structure_and_no_code_output():
     ]}
     errors = validate_sop(sop)
     assert any(".py" in e for e in errors)
+
+
+# ---------------------------------------------------------------- family_of
+
+def test_family_of_by_model_name_not_provider():
+    from common.config import family_of
+    cases = {
+        "gemini-2.5-flash": "Google",
+        "openrouter/google/gemma-3-27b-it:free": "Google",
+        "groq/qwen/qwen3-32b": "Qwen",
+        "groq/openai/gpt-oss-120b": "OpenAI",
+        "openrouter/nvidia/llama-3.1-nemotron-70b-instruct:free": "NVIDIA",
+        "openrouter/baidu/ernie-4.5-21b-a3b:free": "Baidu",
+        "ollama/phi3": "Microsoft",
+        "ollama/mistral": "Mistral",
+        "groq/llama-3.3-70b-versatile": "Meta",
+        "ollama/dolphin-foo": None,   # 不可因 ollama/ 判成 Meta，也不可因 dolphin 判成 Microsoft
+        "": None,
+    }
+    for model, expected in cases.items():
+        assert family_of(model) == expected, model
