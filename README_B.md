@@ -183,10 +183,14 @@ def run_task(task_dir: str, group: str, out_dir: str, model: str, seed: int) -> 
    cp chatdev_srdd/SRDD/data/check.csv ../tasks/_srdd/srdd_check.csv
    ```
    - `srdd.csv`：1,200 列，欄位 `Name, Description, Category`；40 個類別各 30 題。
-   - `srdd_check.csv`：每題是否符合 SRDD 的 5 條撰寫規則（功能單純可實作、描述完整、不需網路、不需真實資料、單人可操作）及符合條數。
+   - `srdd_check.csv`：1,200 列，欄位 `SoftwareCategory, SoftwareName, SoftwareDescription, WhetherObeyRule1`–`5, ReasonForRule1`–`5, CountObey`，記錄每題是否符合 SRDD 的 5 條撰寫規則（功能單純可實作、描述完整、不需網路、不需真實資料、單人可操作）。
+   - **已實際檢查過的注意事項**：
+     - 規則欄位的值是表情符號 `✅`／`❌`，不是 yes/no；判斷時用 `value.strip() == "✅"`。五條全部符合的有 1,142 題。
+     - 最後一欄的欄名後面帶了一串 Tab（`"CountObey\t\t\t..."`），讀取後先對欄名做 `.strip()`。
+     - 兩個檔案**列的順序不同、名稱格式也不同**（例如一邊是 `Mystic_Maze`、另一邊是 `TimeWise`），無法可靠地合併。`srdd_check.csv` 本身已經有類別、名稱、描述和規則結果，**挑題只用 `srdd_check.csv`**；`srdd.csv` 留著備查即可。
    - `data_raw/` 加入 `.gitignore`；SRDD 授權為 CC BY-NC 4.0（非商業研究用途可用），在報告中引用 ChatDev 論文。
 2. 寫 `tasks/_srdd/sample_srdd.py` 產生候選清單 `tasks/_srdd/candidates.csv`：
-   - 只保留 `srdd_check.csv` 中 5 條規則全部符合的題目；
+   - 讀 `srdd_check.csv`（`encoding="utf-8"`，欄名先 strip），只保留 5 條規則全部為 `✅` 的題目；
    - 排除描述含 `3D`、`multiplayer`、`online`、`camera`、`video`、`real-time graphics`、`AR`、`VR` 等關鍵字的題目；
    - 優先類別：`Board_Game`、`Puzzle_Game`、`Strategy_Game`（遊戲規則）、`Tools_Utilities`、`Notebook`、`Schedule`、`Office`（工具）、`Budgeting`、`Finance`、`Data`、`Science`、`Language`（資料處理）；
    - 每個優先類別隨機抽 5 題（固定 `random.seed(42)`），輸出 Name、Category、Description。
