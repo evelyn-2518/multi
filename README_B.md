@@ -351,3 +351,9 @@ def run_task(task_dir: str, group: str, out_dir: str, model: str, seed: int) -> 
     - Groq 單次 `max_tokens` 預設 900（環境變數 `MAX_OUTPUT_TOKENS_GROQ`），輸出被截斷時自動請模型接續並拼接（處理重複的 `### FILE:` 標頭、重開的 code fence 與重寫的半行），log 中的 tokens 為各段加總；
     - 413「Request too large」等 60 秒重試一次，仍失敗才拋錯。
     - **對 B4（g1 一次呼叫寫完程式與測試）的影響**：輸出通常超過 900 tokens，會自動接續，不需另外處理；但 prompt 要精簡，單次輸入請控制在約 5000 tokens 以內。實測一個 dev_todo 的 g3 run 約 8 分鐘，B7 的 `--workers` 建議用 1（主模型限制是以「模型」計，不因多行程而增加）。
+11. **`run_task` 的行為（B7 批次腳本請依此處理）**：
+    - `baseline/human_sop.json` 不存在時，g2 會改用 `executor/fallback_human_sop.json`（內容即 B3 的五步流程）。B3 完成並推上 main 後就會自動改用 B 的版本；`"{{PROJECT}}"` 會替換成 `requirement.md` 第一個 `# 標題`（沒有就用 task_id）。人工 SOP 未通過 `validate_sop` 時該 run 記為 `status="failed"`。
+    - 任何例外都寫成 `meta.json`（`status="failed"`，`error` 為 `repr(e)`），超過 45 分鐘為 `status="timeout"`；`run_task` 不會往外拋例外，**只有 `common.llm.QuotaExhausted` 例外**：它會刪掉該 run 的資料夾（不會留下 `meta.json`）再重新拋出，B7 收到後停止派工，隔天續跑時這一題會因為沒有 `meta.json` 而重做。
+    - 每次執行會先清掉 run 資料夾中由 A 產生的舊檔案再重跑。
+    - `reviews.json` 中 `approve` 一律為 bool；審核模型輸出無法解析時記為 `approve: true` 並在 `issues` 放 `"[審核輸出無法解析為 JSON，本輪視為棄權]"`，分析審核通過率時請排除這種紀錄。
+    - g3 的審核會用到 OpenRouter（審核 2），每天約 50 次的額度與評分 3 共用：一個 g3 run 約用 1–2 次（每輪 1 次，最多 2 輪）。

@@ -14,7 +14,7 @@ from typing import Dict, List, Optional
 from agents import role_agent
 from common.config import MAX_ITER
 from common.sop_schema import SOP, Step, is_code_file, is_test_file
-from executor import sandbox
+from executor import deadline, sandbox
 
 log = logging.getLogger(__name__)
 
@@ -110,6 +110,7 @@ def execute_sop(sop, requirement, workdir, model, seed, log_path) -> dict:
     dirty = True   # 上次跑測試之後是否又有步驟改了檔案
 
     for step in sop.steps:
+        deadline.check()
         files = role_agent.run_role(step, _collect_inputs(workdir, step), requirement, model, seed, log_path)
         missing = [o for o in step.output if o not in files]
         if missing:
@@ -130,6 +131,7 @@ def execute_sop(sop, requirement, workdir, model, seed, log_path) -> dict:
                      step.id, smoke_ok, last_result["passed"], last_result["total"], fixes)
             if ok or target is None or fixes >= MAX_ITER:
                 break
+            deadline.check()
             fixes += 1
             iterations += 1
             feedback = _build_feedback(workdir, smoke_ok, smoke_err, last_result, fixes)
