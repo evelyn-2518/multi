@@ -1,0 +1,294 @@
+# README_B — 題目、基準組、評估與分析（給 Claude Code 執行）
+
+> 你是負責「成員 B」部分的 Claude Code。請依本文件從上到下實作。
+> 本專案由兩人平行開發，**另一位成員 A 同時在同一個 repo 開發生成系統**（SOP 生成、審核、執行器）。
+> 你只能修改「你的檔案範圍」內的檔案；共用格式（第 2 節）不得自行更改。
+
+---
+
+## 0. 專案背景（一段話）
+
+研究題目：**AI 自動生成 SOP 的多 LLM 代理軟體開發框架**。
+系統讀入自然語言需求 → AI 依專案特性產生 SOP → 多模型審核 → 依 SOP 分派角色產出程式 → 測試失敗回饋修正。
+實驗比較三組：**g1 無 SOP**（你實作）、**g2 人工固定 SOP**（SOP 檔由你寫，執行由 A）、**g3 AI 產生 SOP**（A）。
+研究問題：RQ1 AI SOP 是否不輸人工 SOP；RQ2 SOP 品質與程式品質的相關；RQ3（延伸）本地模型能否取代雲端。
+
+**你的終點**：
+1. `tasks/` 內 10–12 題取自 SRDD、含獨立驗收測試的題目；
+2. `python -m experiments.run_all` 跑完全部實驗；
+3. `python -m eval.collect` 與 `python -m eval.sop_judge` 產出 `results/results.csv`；
+4. `python -m experiments.analyze` 產出所有表格與圖。
+
+---
+
+## 1. 你的檔案範圍
+
+| 可以建立／修改 | 不可修改（屬於 A） |
+| --- | --- |
+| `tasks/`（`_dev/` 除外，含 `tasks/_srdd/`）、`baseline/`、`eval/`、`experiments/`、`results/`、`fixtures/`、`tests_b/`、`data_raw/` | `common/`、`agents/`、`executor/`、`tasks/_dev/` |
+
+- 每完成一個步驟就 commit，訊息以 `[B]` 開頭。
+- **`common/` 由 A 擁有**。若你開工時 repo 裡還沒有 `common/`，請**照第 2.4 節的簽名**在 `fixtures/common_stub/` 實作一份最小可用版本（`llm.py`、`sop_schema.py`、`parse.py`、`config.py`），並以 `sys.path` 優先載入它；A 的版本上 main 後就刪除 stub 改用正式版。因為簽名相同，你的程式不需修改。
+
+---
+
+## 2. 共用約定（A、B 兩份 README 完全相同，不可更改）
+
+### 2.1 Repo 結構
+```
+multi-llm-agent/
+  common/       llm.py, sop_schema.py, parse.py, config.py   ← A 擁有，B 只讀
+  agents/       A
+  executor/     A
+  tasks/        B（tasks/_dev/ 為 A 的開發用題目）
+  baseline/     B：no_sop.py（g1）、human_sop.json（g2 的 SOP）
+  eval/         B
+  experiments/  B
+  runs/         實驗輸出（gitignore）
+  requirements.txt  兩人都可新增套件（只加不刪）
+```
+
+### 2.2 題目格式（B 產出，A 讀取）
+```
+tasks/{task_id}/
+  requirement.md        需求原文 + 結尾「## 介面規格」段落（入口檔、函式簽名或 CLI 參數）
+  acceptance/test_*.py  獨立驗收測試（A 的系統執行時「不可讀取」此資料夾）
+  _reference/           參考解答（A 的系統「不可讀取」）
+  meta.json             {"task_id": str, "source": "SRDD|dev", "srdd_name": str, "srdd_category": str, "type": "game|tool|data", "entry": "main.py"}
+```
+
+### 2.3 執行結果格式（A 寫入，B 讀取）
+```
+runs/{task_id}/{group}/{seed}/        group ∈ {g1_nosop, g2_human, g3_ai}；seed 為整數
+  sop.json        g2、g3 才有（g3 為審核後最終版）
+  sop.md          sop.json 的人讀版本
+  sop_draft.json  僅 g3：審核前初版
+  reviews.json    僅 g3：[{round, reviewer_model, approve, issues: [str]}]
+  docs/           中間文件（*.md）
+  code/           最終程式，入口 main.py
+  tests/          代理自己寫的測試（test_*.py）
+  log.jsonl       每次 LLM 呼叫一行
+  meta.json       見下
+```
+`meta.json`：
+```json
+{"task_id": "...", "group": "g3_ai", "seed": 0, "model": "...",
+ "status": "ok|failed|timeout", "iterations": 0,
+ "self_tests_passed": 0, "self_tests_total": 0,
+ "total_tokens": 0, "total_cost": 0.0, "total_time": 0.0, "error": null}
+```
+`log.jsonl` 每行：`{"ts", "step", "role", "model", "tokens_in", "tokens_out", "cost_usd", "latency_s"}`
+
+### 2.4 共用程式介面（簽名固定）
+```python
+# common/config.py
+MAIN_MODEL: str            # 三組共用的主模型，環境變數 MAIN_MODEL（例：gemini-flash 系列中免費每日額度最高者）
+REVIEWER_MODELS: list[str] # 審核用，2 個，與主模型不同家族；環境變數 REVIEWER_MODELS（逗號分隔）
+JUDGE_MODELS: list[str]    # 評分用，3 個，不含主模型家族；環境變數 JUDGE_MODELS
+FALLBACK_MAIN_MODEL: str | None  # 主模型每日額度用完時才用；環境變數，可空
+MAX_ITER = 3
+REVIEW_ROUNDS = 2
+RPM_LIMITS: dict[str, int] # 各供應商每分鐘請求上限（自行節流用），環境變數 RPM_GEMINI/RPM_GROQ/RPM_OPENROUTER
+
+# common/llm.py
+def call(model: str, messages: list[dict], *, temperature: float = 0.7, seed: int | None = None,
+         log_path: str | None = None, step: str | None = None, role: str | None = None,
+         json_mode: bool = False) -> str: ...
+
+# common/sop_schema.py  (pydantic v2)
+class Step(BaseModel):
+    id: int
+    role: str
+    instruction: str
+    input: list[str]        # 檔名，或特殊值 "requirement"
+    output: list[str]       # 檔名：*.md → docs/，test_*.py → tests/，其他 → code/
+    acceptance: str
+    next: str | None = None # 例："on_test_fail: 4"
+class SOP(BaseModel):
+    project: str
+    steps: list[Step]
+def validate_sop(sop: dict) -> list[str]: ...   # 回傳錯誤訊息，空 list 代表通過
+def sop_to_markdown(sop: SOP) -> str: ...
+
+# common/parse.py
+def parse_files(text: str) -> dict[str, str]: ...  # 解析下方多檔案格式
+
+# executor/run.py
+def run_task(task_dir: str, group: str, out_dir: str, model: str, seed: int) -> dict: ...  # 回傳 meta
+```
+
+### 2.5 模型輸出多檔案的格式
+````
+### FILE: main.py
+```python
+...
+```
+### FILE: utils.py
+```python
+...
+```
+````
+
+### 2.6 共通規則
+- 生成的程式只能用 Python 標準函式庫（測試可用 pytest）。
+- 所有 subprocess 一律 `stdin=subprocess.DEVNULL` 並設 timeout。
+- 快取 key 必須包含 `seed`。
+
+### 2.7 全免費規則（兩人都必須遵守）
+本專案**不花任何錢**：不綁信用卡、不開付費方案、不儲值。只用以下免費來源：
+
+| 前綴 | 供應商 | 端點 | 金鑰環境變數 | 用途 |
+| --- | --- | --- | --- | --- |
+| `gemini-` | Google AI Studio 免費方案 | google-genai SDK | `GOOGLE_API_KEY` | 主模型 |
+| `groq/` | Groq 免費方案 | OpenAI 相容 `https://api.groq.com/openai/v1` | `GROQ_API_KEY` | 審核、評分 |
+| `openrouter/`（模型 ID 以 `:free` 結尾） | OpenRouter 免費模型 | OpenAI 相容 `https://openrouter.ai/api/v1` | `OPENROUTER_API_KEY` | 備用（每日額度很少） |
+| `ollama/` | 本機 Ollama | OpenAI 相容 `http://localhost:11434/v1` | 無 | 評分備用、RQ3 |
+
+- 模型 ID 會變動：開工時到各家主控台的模型清單與 Limits 頁確認實際可用的免費模型與額度，填進 `.env`，**不要寫死在程式裡**。
+- 家族分配建議：主模型 = Google（Gemini）；審核 2 個 = Groq 上的 Meta Llama + Groq 上另一個非 Google、非 Meta 家族的開源模型；評分 3 個 = 上述兩個 + Ollama 本機的另一家族模型（例如 Mistral 或 Phi）。評分模型不可與主模型同家族（所以不用 Gemma）。
+- 免費方案會被限速：每次 API 呼叫前依 `RPM_LIMITS` 節流；遇到 429 先指數退避重試。若錯誤訊息顯示是**每日額度用盡**，`call()` 拋出 `common.llm.QuotaExhausted`，批次腳本收到後停止派新工作、等隔天續跑（主模型可改用 `FALLBACK_MAIN_MODEL`，但同一題三組必須用同一個主模型，換模型時整題重跑並記錄）。
+- 快取非常重要：所有重跑都先查 `.cache/`，避免浪費免費額度。
+- 成本指標：實際花費一律為 0。`log.jsonl` 的 `cost_usd` 記錄「若改用付費方案的等價成本」（依 `common/llm.py` 的 `PRICES` 表，填各家官方付費價格），報告中說明這是估算值。
+- Gemini 免費方案的資料可能被 Google 用於改進產品；不要在 prompt 放任何個人或機密資料。
+
+---
+
+## 3. 實作步驟
+
+### 步驟 B1：從 SRDD 挑題（目標 10–12 題）
+本研究的題目**只用 SRDD**（ChatDev 的 Software Requirement Description Dataset）。
+
+1. 取得資料（資料檔不在 main 分支，在 `chatdev1.0` 分支）：
+   ```bash
+   mkdir -p data_raw && cd data_raw
+   git clone --depth 1 --branch chatdev1.0 https://github.com/OpenBMB/ChatDev.git chatdev_srdd
+   cp chatdev_srdd/SRDD/data/data_attribute_format.csv ../tasks/_srdd/srdd.csv
+   cp chatdev_srdd/SRDD/data/check.csv ../tasks/_srdd/srdd_check.csv
+   ```
+   - `srdd.csv`：1,200 列，欄位 `Name, Description, Category`；40 個類別各 30 題。
+   - `srdd_check.csv`：每題是否符合 SRDD 的 5 條撰寫規則（功能單純可實作、描述完整、不需網路、不需真實資料、單人可操作）及符合條數。
+   - `data_raw/` 加入 `.gitignore`；SRDD 授權為 CC BY-NC 4.0（非商業研究用途可用），在報告中引用 ChatDev 論文。
+2. 寫 `tasks/_srdd/sample_srdd.py` 產生候選清單 `tasks/_srdd/candidates.csv`：
+   - 只保留 `srdd_check.csv` 中 5 條規則全部符合的題目；
+   - 排除描述含 `3D`、`multiplayer`、`online`、`camera`、`video`、`real-time graphics`、`AR`、`VR` 等關鍵字的題目；
+   - 優先類別：`Board_Game`、`Puzzle_Game`、`Strategy_Game`（遊戲規則）、`Tools_Utilities`、`Notebook`、`Schedule`、`Office`（工具）、`Budgeting`、`Finance`、`Data`、`Science`、`Language`（資料處理）；
+   - 每個優先類別隨機抽 5 題（固定 `random.seed(42)`），輸出 Name、Category、Description。
+3. 人工從候選清單挑 10–12 題，條件（全部符合才收）：
+   - 核心功能可用 Python 標準函式庫完成，且可以用函式呼叫測試（遊戲只測規則，例如勝負判定、合法步、計分）；
+   - 預估 1–3 個檔案能完成；
+   - 類型配比：遊戲規則 3–4 題、工具 4 題、資料處理 3–4 題；
+   - **刻意混合規模**：有的很單純（單一計算），有的需要資料儲存或多個模組，才看得出 AI SOP 依專案調整流程。
+4. task_id 用 `srdd_{category小寫}_{name小寫}`，例如 `srdd_board_game_tic_tac_toe`。
+5. 產出 `tasks/TASKS.md`：表格列出 task_id、SRDD Name、Category、類型（game/tool/data）、一句話描述、挑選理由；並記錄候選清單產生方式（篩選規則與隨機種子），報告會引用。
+
+### 步驟 B2：改寫需求與寫驗收測試（每題）
+1. 建 `tasks/{task_id}/requirement.md`：
+   - 上半段：SRDD 的 `Name` 與 `Description` **原文照抄**（保留英文原文；可在下方附中文翻譯，但不改意思）。
+   - 最後加 `## 介面規格`：入口檔 `main.py`、必須提供的函式簽名（含型別與回傳值意義）或 CLI 參數、資料檔名稱。
+   - 所有題目的介面規格開頭都放同一句固定說明：「請以 Python 標準函式庫實作核心邏輯，提供下列函式介面；不需要圖形介面（GUI）。」（SRDD 描述常提到畫面，這句讓所有組別在同樣條件下比較。）
+   - **只描述介面「長怎樣」，不寫實作方式，不提示任何角色或開發流程**（否則會干擾 SOP 比較）。
+2. 建 `tasks/{task_id}/_reference/main.py`：參考解答（可用 LLM 生成後人工檢查）。
+3. 建 `tasks/{task_id}/acceptance/test_acceptance.py`：5–10 個測試。
+   - 只 `from main import ...` 介面規格中列出的名稱；
+   - 涵蓋需求的每個主要功能 + 1–2 個邊界情況；
+   - 不檢查輸出格式的細枝末節（例如空白、字串措辭），只檢查行為。
+4. 建 `meta.json`（2.2 格式）。
+5. 寫 `eval/check_tasks.py`（略過 `_` 開頭的資料夾）：對每題把 acceptance 複製到 `_reference/` 的臨時副本跑 pytest。
+
+**驗收**：`python -m eval.check_tasks` 每題參考解答全部通過；若有失敗，修測試或解答直到全綠。
+
+### 步驟 B3：人工 SOP（g2 用）`baseline/human_sop.json`
+- 符合 2.4 的 `SOP` 結構，`project` 填 `"{{PROJECT}}"`（A 執行時會替換）。
+- 五步固定流程（仿 MetaGPT），所有題目共用：
+  1. 產品經理：input `["requirement"]` → output `["prd.md"]`（使用者故事、功能清單、介面規格摘要）
+  2. 架構師：input `["requirement","prd.md"]` → output `["design.md"]`（檔案結構、資料結構、資料庫／儲存設計、函式清單）
+  3. 專案經理：input `["prd.md","design.md"]` → output `["tasks.md"]`（實作任務拆分與順序）
+  4. 工程師：input `["requirement","design.md","tasks.md"]` → output `["main.py"]`
+  5. 測試員：input `["requirement","prd.md","main.py"]` → output `["test_main.py"]`，`next: "on_test_fail: 4"`
+- 每步 `instruction`、`acceptance` 要寫具體。
+- 用 `common.sop_schema.validate_sop` 驗證回傳空 list。推上 main 並通知 A。
+
+### 步驟 B4：g1 無 SOP `baseline/no_sop.py`
+- `run_nosop(task_dir, out_dir, model, seed) -> dict`：
+  - 讀 `requirement.md`（不可讀 acceptance、_reference）；
+  - 一次呼叫主模型：「依需求與介面規格，用 Python 標準函式庫寫出完整程式，依下列格式輸出所有檔案」+ 2.5 格式；
+  - `parse_files` → 寫入 `code/`；
+  - 不跑修正迴圈：`iterations=0`、`self_tests_*=0`；
+  - 照 2.3 寫 `log.jsonl`（傳 `log_path` 給 `call`）、`meta.json`；try/except 包住，錯誤寫 `status="failed"`。
+
+### 步驟 B5：假資料 `fixtures/fake_runs/`
+手動建 3 個符合 2.3 的資料夾（用 `dev_like` 題或你的第一題）：
+- `good`：程式完全正確；
+- `crash`：`main.py` 有 SyntaxError；
+- `partial`：一半功能錯。
+每個都放一份假 `sop.json`、幾行 `log.jsonl`、`meta.json`。評估程式先用它開發。
+
+### 步驟 B6：評估程式 `eval/`
+1. `eval/acceptance.py`：`run_acceptance(run_dir, task_dir) -> {passed, total, pass_rate, smoke_ok, error}`
+   - 臨時目錄 = run 的 `code/` 副本 + `acceptance/` 測試；
+   - 先 smoke：`python -c "import main"`，10 秒 timeout；
+   - `python -m pytest -q --timeout=30 --junitxml=report.xml`，整體 timeout 120 秒，`stdin=DEVNULL`；解析 junit xml。
+2. `eval/executability.py`：依 MetaGPT 1–4 分的**自動化版本**：
+   - 1 = smoke 失敗（無法 import／語法錯／啟動即崩潰）
+   - 2 = smoke 通過但 pass_rate < 0.5
+   - 3 = 0.5 ≤ pass_rate < 1
+   - 4 = pass_rate = 1
+   在檔案開頭 docstring 寫清楚此定義（報告會引用）。
+3. `eval/collect.py`：掃描 `runs/*/*/*/`，對每個 run 計算以上指標並讀 `meta.json`，輸出 `results/results.csv`，欄位：
+   `task_id, type, group, seed, status, executability, pass_rate, passed, total, iterations, self_tests_passed, self_tests_total, total_tokens, total_cost, total_time, n_steps, roles`
+   （`n_steps`、`roles` 從 `sop.json` 取；g1 留空）。支援增量：已算過且 run 未變動就跳過。
+4. `tests_b/test_eval.py`：用 fake_runs 驗證三個資料夾分數分別為 4、1、2 或 3。
+
+**驗收**：`pytest tests_b -q` 全過。
+
+### 步驟 B7：批次腳本 `experiments/run_all.py`
+- 參數：`--tasks`（預設全部，排除所有 `_` 開頭的資料夾，如 `_dev`、`_srdd`）、`--groups g1_nosop,g2_human,g3_ai`、`--seeds 0,1`、`--workers 2`（免費方案限速，預設 2，可降到 1）、`--model`（預設 `config.MAIN_MODEL`）。
+- 對每個組合：`out_dir = runs/{task_id}/{group}/{seed}`；**已有 `meta.json` 就跳過**（可中斷續跑；加 `--force` 才重跑）。
+- 執行順序：以「題目」為外層、組別為內層（同一題的 g1、g2、g3 連續跑），這樣額度中途用完時，已完成的題目三組都齊全，可以先分析。
+- g1 → `baseline.no_sop.run_nosop`；g2、g3 → `executor.run.run_task`（A 提供；尚未存在時，用 `fixtures/` 的假函式讓腳本可先測）。
+- `concurrent.futures.ProcessPoolExecutor`；進度列印「完成數／總數、累計 cost」。
+- `--dry-run`：只列出將執行的組合。
+- 收到 `common.llm.QuotaExhausted`：停止派新工作、等手上的工作結束、印出「今日額度用盡，已完成 X／Y，明天再執行同一指令即可續跑」後正常結束（exit code 0）。
+- `--max-calls N`（選用）：本次執行累計 API 呼叫數（從 log 計，不含快取命中）達到 N 就停，用來保留額度給評分。
+- 開跑前先用 `--tasks` 指定 2 題試跑，從 log 算出「每題三組平均呼叫次數」，對照各模型每日額度，估算需要幾天跑完並寫在 `results/RUN_PLAN.md`。
+
+### 步驟 B8：SOP 品質評分 `eval/sop_judge.py`
+- 評審：`config.JUDGE_MODELS`（3 個不同家族、**不含主模型家族**，依 2.7 用 Groq 兩個 + Ollama 本機一個，全部免費）；temperature=0、json_mode。
+- 評分呼叫也會用掉 Groq 每日額度：先評已完成的 run；若遇到 `QuotaExhausted` 就存檔停止，隔天續評（增量執行）。
+- 評分對象：所有 g3 的 `sop.json`；以及 g2 的人工 SOP **每題各評一次**（同一份 SOP 套在不同需求上適合度不同）。
+- Prompt：附需求全文 + `sop.md`；四面向各給 1–5 分並附一句理由：
+  - 完整性：是否涵蓋所有必要功能與步驟
+  - 合理性：角色與順序是否符合專案特性
+  - 可執行性：每步輸入／輸出是否明確、可交接
+  - 精簡度：是否有多餘、不必要的步驟
+  輸出 `{"completeness":{"score":int,"reason":str}, "reasonableness":..., "executability":..., "conciseness":...}`。
+- 存 `results/sop_scores.jsonl`（每行一個 run × 一個評審）；增量執行。
+- 一致性：`pip install krippendorff`，每個面向計算 ordinal α，存 `results/judge_agreement.csv`。
+- 把每個 run 的四面向平均（跨評審）與總平均 `sop_avg` 合併回 `results/results.csv`。
+
+### 步驟 B9：分析 `experiments/analyze.py`
+輸出到 `results/`：
+1. `table_rq1.md`：三組的 executability、pass_rate、iterations、total_cost、total_time 的平均 ± 標準差，以及 status=ok 比例。
+2. `fig_pass_rate_by_task.png`：每題三組 pass_rate 分組長條圖。
+3. RQ1 檢定：以「題目」為單位（seed 先平均），g2 vs g3 的 pass_rate 與 executability 做 Wilcoxon signed-rank（`scipy.stats.wilcoxon`），結果寫入 `table_rq1.md`；註明題數少，結論以「趨勢」表述。
+4. `table_rq2.md` 與 `fig_rq2_scatter.png`：g2+g3 的 `sop_avg` 與 pass_rate、executability 的 Spearman ρ 與 p 值，加散佈圖。
+5. `table_agreement.md`：四面向 α。
+6. `table_cost.md`：各組平均 tokens、API 呼叫次數與「等價付費成本」（註明實際花費為 0）。
+- 圖用 matplotlib，字型設定支援中文（嘗試 `Noto Sans CJK TC`，找不到就用英文標籤）。
+
+### 步驟 B10（選用，時間夠才做）：RQ3 本地模型
+- 安裝 Ollama 並拉 `qwen2.5-coder:7b`（或可用的 Qwen 程式模型）。
+- 以 `--model ollama/<模型名>` 只跑 g3 × 3–5 題 × seed 0（需 A 的 `llm.py` 支援 `ollama/` 前綴）。
+- `analyze.py` 加一張雲端 vs 本地的 pass_rate、cost、time 比較表。
+
+---
+
+## 4. 完成定義
+- [ ] `tasks/TASKS.md` 列出 10–12 題 SRDD 題目與挑選方式
+- [ ] `python -m eval.check_tasks`：所有題目參考解答全綠
+- [ ] `baseline/human_sop.json` 通過 `validate_sop`
+- [ ] `pytest tests_b -q` 全過
+- [ ] `python -m experiments.run_all --dry-run` 列出正確組合
+- [ ] `results/results.csv`、所有 `table_*.md`、`fig_*.png` 產出
+- [ ] g1 執行從未讀取 `acceptance/` 或 `_reference/`
+- [ ] 全程只用 2.7 的免費端點；`results/RUN_PLAN.md` 記錄實際跑了幾天、各模型用了多少次呼叫
