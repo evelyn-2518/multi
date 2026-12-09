@@ -82,10 +82,10 @@ runs/{task_id}/{group}/{seed}/        group ∈ {g1_nosop, g2_human, g3_ai}；se
 ### 2.4 共用程式介面（簽名固定）
 ```python
 # common/config.py
-MAIN_MODEL: str            # 三組共用的主模型，環境變數 MAIN_MODEL（例：gemini-flash 系列中免費每日額度最高者）
+MAIN_MODEL: str            # 三組共用的主模型，環境變數 MAIN_MODEL（方案 B：Groq 上的 Qwen3 32B，見 2.7）
 REVIEWER_MODELS: list[str] # 審核用，2 個，與主模型不同家族；環境變數 REVIEWER_MODELS（逗號分隔）
-JUDGE_MODELS: list[str]    # 評分用，3 個，不含主模型家族；環境變數 JUDGE_MODELS
-FALLBACK_MAIN_MODEL: str | None  # 主模型每日額度用完時才用；環境變數，可空
+JUDGE_MODELS: list[str]    # 評分用，3 個，不含主模型家族，且不可與 REVIEWER_MODELS 重疊；環境變數 JUDGE_MODELS
+FALLBACK_MAIN_MODEL: str | None  # 建議留空（換主模型等於換實驗條件）；環境變數，可空
 MAX_ITER = 3
 REVIEW_ROUNDS = 2
 RPM_LIMITS: dict[str, int] # 各供應商每分鐘請求上限（自行節流用），環境變數 RPM_GEMINI/RPM_GROQ/RPM_OPENROUTER
@@ -137,16 +137,33 @@ def run_task(task_dir: str, group: str, out_dir: str, model: str, seed: int) -> 
 ### 2.7 全免費規則（兩人都必須遵守）
 本專案**不花任何錢**：不綁信用卡、不開付費方案、不儲值。只用以下免費來源：
 
+**本專案採「方案 B：沒有顯卡」**：主模型、審核、評分都在雲端免費 API 上跑；本機 Ollama 只用 CPU 跑一個小模型當評分者（評分呼叫次數少，CPU 慢一點沒關係）。
+
 | 前綴 | 供應商 | 端點 | 金鑰環境變數 | 用途 |
 | --- | --- | --- | --- | --- |
-| `gemini-` | Google AI Studio 免費方案 | google-genai SDK | `GOOGLE_API_KEY` | 主模型 |
-| `groq/` | Groq 免費方案 | OpenAI 相容 `https://api.groq.com/openai/v1` | `GROQ_API_KEY` | 審核、評分 |
-| `openrouter/`（模型 ID 以 `:free` 結尾） | OpenRouter 免費模型 | OpenAI 相容 `https://openrouter.ai/api/v1` | `OPENROUTER_API_KEY` | 備用（每日額度很少） |
-| `ollama/` | 本機 Ollama | OpenAI 相容 `http://localhost:11434/v1` | 無 | 評分備用、RQ3 |
+| `groq/` | Groq 免費方案 | OpenAI 相容 `https://api.groq.com/openai/v1` | `GROQ_API_KEY` | 主模型、審核 2、評分 1 |
+| `gemini-` | Google AI Studio 免費方案 | google-genai SDK | `GOOGLE_API_KEY` | 審核 1 |
+| `openrouter/`（模型 ID 以 `:free` 結尾） | OpenRouter 免費模型 | OpenAI 相容 `https://openrouter.ai/api/v1` | `OPENROUTER_API_KEY` | 評分 3（每日額度很少） |
+| `ollama/` | 本機 Ollama（CPU 即可） | OpenAI 相容 `http://localhost:11434/v1` | 無 | 評分 2、RQ3（選用） |
 
-- 模型 ID 會變動：開工時到各家主控台的模型清單與 Limits 頁確認實際可用的免費模型與額度，填進 `.env`，**不要寫死在程式裡**。
-- 家族分配建議：主模型 = Google（Gemini）；審核 2 個 = Groq 上的 Meta Llama + Groq 上另一個非 Google、非 Meta 家族的開源模型；評分 3 個 = 上述兩個 + Ollama 本機的另一家族模型（例如 Mistral 或 Phi）。評分模型不可與主模型同家族（所以不用 Gemma）。
-- 免費方案會被限速：每次 API 呼叫前依 `RPM_LIMITS` 節流；遇到 429 先指數退避重試。若錯誤訊息顯示是**每日額度用盡**，`call()` 拋出 `common.llm.QuotaExhausted`，批次腳本收到後停止派新工作、等隔天續跑（主模型可改用 `FALLBACK_MAIN_MODEL`，但同一題三組必須用同一個主模型，換模型時整題重跑並記錄）。
+**模型分配（固定，六個角色分屬六個不同家族）**：
+
+| 角色 | 建議模型 | 家族 | 環境變數 |
+| --- | --- | --- | --- |
+| 主模型（三組共用） | Groq：Qwen3 32B | Qwen（阿里） | `MAIN_MODEL` |
+| 審核 1 | Google AI Studio：Gemini 2.5 Flash | Gemini（Google） | `REVIEWER_MODELS` 第 1 個 |
+| 審核 2 | Groq：Llama 3.3 70B | Llama（Meta） | `REVIEWER_MODELS` 第 2 個 |
+| 評分 1 | Groq：GPT-OSS | GPT-OSS（OpenAI） | `JUDGE_MODELS` 第 1 個 |
+| 評分 2 | Ollama 本機 CPU：Phi-4-mini 或 Mistral 7B | Phi（微軟）或 Mistral | `JUDGE_MODELS` 第 2 個 |
+| 評分 3 | OpenRouter：NVIDIA Nemotron（`:free`） | Nemotron（NVIDIA） | `JUDGE_MODELS` 第 3 個 |
+
+- **審核模型和評分模型不可重疊**：否則 g3 的 SOP 等於先被評審「改到滿意」再打分，分數會偏高，對 g2 不公平。
+- 模型 ID 會變動：開工時到各家主控台的模型清單與 Limits 頁確認實際可用的免費模型與額度，填進 `.env`，**不要寫死在程式裡**。某模型下架時換**同家族**的其他模型，不要換成會和其他角色撞家族的模型。
+- **Qwen3 要關掉思考模式**：Qwen3 預設會先輸出一長段 `<think>` 推理，浪費額度又會弄壞 JSON 與 `### FILE:` 格式。呼叫時關閉思考（Groq 的 reasoning 相關參數，或在 prompt 結尾加 `/no_think`），並在 `call()` 回傳前刪掉任何 `<think>...</think>` 段落。
+- **主模型的每日 token 額度是最大瓶頸**：Groq 免費方案的上限是「每個模型」分開算的，包含每分鐘請求數與每日 token 數。主模型被三組共用、呼叫最多，很可能一天跑不完，要靠可續跑的批次腳本分幾天跑。兩人各自的 Groq key 可輪流使用（同一個模型，不影響實驗條件）。
+- **Ollama 只用 CPU**：只拉評分 2 用的小模型（約 2–5GB），用 Modelfile 設 `PARAMETER num_ctx 8192`，並發數 1；單次呼叫 timeout 設 300 秒。評分總共只有幾十次，晚上掛著跑即可。
+- 評分模型不可與主模型同家族（所以評分不用任何 Qwen 模型）。
+- 免費方案會被限速：每次 API 呼叫前依 `RPM_LIMITS` 節流；遇到 429 先指數退避重試。若錯誤訊息顯示是**每日額度用盡**，`call()` 拋出 `common.llm.QuotaExhausted`，批次腳本收到後停止派新工作、等隔天續跑（建議不要換主模型，等隔天額度恢復即可；若真的要用 `FALLBACK_MAIN_MODEL`，同一題三組必須用同一個主模型，換模型時整題重跑並記錄）。
 - 快取非常重要：所有重跑都先查 `.cache/`，避免浪費免費額度。
 - 成本指標：實際花費一律為 0。`log.jsonl` 的 `cost_usd` 記錄「若改用付費方案的等價成本」（依 `common/llm.py` 的 `PRICES` 表，填各家官方付費價格），報告中說明這是估算值。
 - Gemini 免費方案的資料可能被 Google 用於改進產品；不要在 prompt 放任何個人或機密資料。
@@ -211,9 +228,9 @@ def run_task(task_dir: str, group: str, out_dir: str, model: str, seed: int) -> 
 ### 步驟 B4：g1 無 SOP `baseline/no_sop.py`
 - `run_nosop(task_dir, out_dir, model, seed) -> dict`：
   - 讀 `requirement.md`（不可讀 acceptance、_reference）；
-  - 一次呼叫主模型：「依需求與介面規格，用 Python 標準函式庫寫出完整程式，依下列格式輸出所有檔案」+ 2.5 格式；
-  - `parse_files` → 寫入 `code/`；
-  - 不跑修正迴圈：`iterations=0`、`self_tests_*=0`；
+  - 一次呼叫主模型：「依需求與介面規格，用 Python 標準函式庫寫出完整程式**和 pytest 測試**，依下列格式輸出所有檔案」+ 2.5 格式；
+  - `parse_files` → 程式寫入 `code/`、`test_*.py` 寫入 `tests/`；
+  - **g1 也要有修正迴圈**（和 g2、g3 修正機會一樣多，三組唯一差別才是 SOP）：用 A 的 `executor.sandbox.smoke_run` 與 `run_pytest` 跑它自己寫的測試；失敗就把錯誤訊息與目前程式交回同一個主模型修正，最多 `config.MAX_ITER` 次；記錄 `iterations`、`self_tests_passed`、`self_tests_total`。A 的 sandbox 還沒上 main 時，先在 `fixtures/sandbox_stub.py` 寫同簽名的替代版本；
   - 照 2.3 寫 `log.jsonl`（傳 `log_path` 給 `call`）、`meta.json`；try/except 包住，錯誤寫 `status="failed"`。
 
 ### 步驟 B5：假資料 `fixtures/fake_runs/`
@@ -250,21 +267,22 @@ def run_task(task_dir: str, group: str, out_dir: str, model: str, seed: int) -> 
 - `--dry-run`：只列出將執行的組合。
 - 收到 `common.llm.QuotaExhausted`：停止派新工作、等手上的工作結束、印出「今日額度用盡，已完成 X／Y，明天再執行同一指令即可續跑」後正常結束（exit code 0）。
 - `--max-calls N`（選用）：本次執行累計 API 呼叫數（從 log 計，不含快取命中）達到 N 就停，用來保留額度給評分。
-- 開跑前先用 `--tasks` 指定 2 題試跑，從 log 算出「每題三組平均呼叫次數」，對照各模型每日額度，估算需要幾天跑完並寫在 `results/RUN_PLAN.md`。
+- 開跑前先用 `--tasks` 指定 2 題試跑，從 log 算出「每題三組平均呼叫次數與 token 數」，對照各模型每日額度（**主模型 Groq Qwen3 32B 的每日 token 上限最可能先用完**），估算需要幾天跑完並寫在 `results/RUN_PLAN.md`。超過可用天數就照砍項順序先砍 seed、再砍題數。
 
 ### 步驟 B8：SOP 品質評分 `eval/sop_judge.py`
-- 評審：`config.JUDGE_MODELS`（3 個不同家族、**不含主模型家族**，依 2.7 用 Groq 兩個 + Ollama 本機一個，全部免費）；temperature=0、json_mode。
-- 評分呼叫也會用掉 Groq 每日額度：先評已完成的 run；若遇到 `QuotaExhausted` 就存檔停止，隔天續評（增量執行）。
-- 評分對象：所有 g3 的 `sop.json`；以及 g2 的人工 SOP **每題各評一次**（同一份 SOP 套在不同需求上適合度不同）。
+- 評審：`config.JUDGE_MODELS`（依 2.7：Groq 的 GPT-OSS、Ollama 本機 CPU 小模型、OpenRouter 的 Nemotron；**不含主模型家族，也不可包含任何審核模型**）；temperature=0、json_mode。
+- 額度：OpenRouter 免費模型沒儲值時每天只有約 50 次，評分 3 一定要分天評；先評已完成的 run；若遇到 `QuotaExhausted` 就存檔停止，隔天續評（增量執行）。Ollama 在 CPU 上慢，並發數 1。
+- 評分對象：所有 g3 的 `sop.json`（最終版）、**所有 g3 的 `sop_draft.json`（審核前初版）**，以及 g2 的人工 SOP **每題各評一次**（同一份 SOP 套在不同需求上適合度不同）。初版與最終版的分數差，就是「多模型審核有沒有用」的證據，不需要多跑實驗。
 - Prompt：附需求全文 + `sop.md`；四面向各給 1–5 分並附一句理由：
   - 完整性：是否涵蓋所有必要功能與步驟
   - 合理性：角色與順序是否符合專案特性
   - 可執行性：每步輸入／輸出是否明確、可交接
   - 精簡度：是否有多餘、不必要的步驟
   輸出 `{"completeness":{"score":int,"reason":str}, "reasonableness":..., "executability":..., "conciseness":...}`。
-- 存 `results/sop_scores.jsonl`（每行一個 run × 一個評審）；增量執行。
+- 存 `results/sop_scores.jsonl`（每行一個 run × 一個評審）；增量執行。每行另記 `judge_model`、`retries`（格式錯誤重試次數）、`parse_ok`（最後是否成功解析），供 B9 的評審品質分析使用。
+- 同時記錄每份被評 SOP 的 `sop_chars`（`sop.md` 字數）與 `n_steps`，用來檢查長度偏誤。
 - 一致性：`pip install krippendorff`，每個面向計算 ordinal α，存 `results/judge_agreement.csv`。
-- 把每個 run 的四面向平均（跨評審）與總平均 `sop_avg` 合併回 `results/results.csv`。
+- 把每個 run 的四面向平均（跨評審）與總平均 `sop_avg` 合併回 `results/results.csv`；g3 另加初版的 `draft_sop_avg` 欄位。
 
 ### 步驟 B9：分析 `experiments/analyze.py`
 輸出到 `results/`：
@@ -273,12 +291,23 @@ def run_task(task_dir: str, group: str, out_dir: str, model: str, seed: int) -> 
 3. RQ1 檢定：以「題目」為單位（seed 先平均），g2 vs g3 的 pass_rate 與 executability 做 Wilcoxon signed-rank（`scipy.stats.wilcoxon`），結果寫入 `table_rq1.md`；註明題數少，結論以「趨勢」表述。
 4. `table_rq2.md` 與 `fig_rq2_scatter.png`：g2+g3 的 `sop_avg` 與 pass_rate、executability 的 Spearman ρ 與 p 值，加散佈圖。
 5. `table_agreement.md`：四面向 α。
+5-1. `table_review.md`：g3 初版與最終版 SOP 的四面向平均與 `sop_avg` 比較（Wilcoxon，以題目為單位）。
+5-2. **評審品質分析：哪個模型最適合評 SOP**（只用 `sop_scores.jsonl` 與 `results.csv`，不需額外 API 呼叫）。沒有人工標準答案，改用以下間接指標，每個評審（`judge_model`）一列，輸出 `table_judges.md`：
+   - **預測力（主要指標）**：該評審的 `sop_avg` 與 `pass_rate`、`executability` 的 Spearman ρ 與 p 值（g2＋g3 的最終 SOP，以 run 為單位）。給高分的 SOP 做出來的程式真的比較好，代表它最有用；
+   - **與其他評審的一致度**：該評審分數與「另外兩個評審的平均」的 Spearman ρ（leave-one-out）；
+   - **長度偏誤**：分數與 `sop_chars`、`n_steps` 的 Spearman ρ，絕對值高表示偏好長 SOP；
+   - **鑑別度**：分數的標準差，以及給 4–5 分的比例（太高表示分不出好壞）；
+   - **組別偏好**：給 g3 平均分 − 給 g2 平均分，和其他評審比較；
+   - **可用率**：`parse_ok` 比例與平均 `retries`。
+   - 圖 `fig_judges.png`：每個評審一個小圖，x 為 `sop_avg`、y 為 `pass_rate`，標上 ρ。
+   - 穩健性檢查：排除預測力最差（或可用率最差）的評審後，重算 RQ2 的 Spearman ρ，寫進 `table_rq2.md` 的附註。
+   - 報告中說明：這些是間接證據，「預測力」以測試結果為代理標準答案；題數少，結論以趨勢表述。
 6. `table_cost.md`：各組平均 tokens、API 呼叫次數與「等價付費成本」（註明實際花費為 0）。
 - 圖用 matplotlib，字型設定支援中文（嘗試 `Noto Sans CJK TC`，找不到就用英文標籤）。
 
 ### 步驟 B10（選用，時間夠才做）：RQ3 本地模型
-- 安裝 Ollama 並拉 `qwen2.5-coder:7b`（或可用的 Qwen 程式模型）。
-- 以 `--model ollama/<模型名>` 只跑 g3 × 3–5 題 × seed 0（需 A 的 `llm.py` 支援 `ollama/` 前綴）。
+- 沒有顯卡時，本機模型只能用 CPU 跑，一次 g3 可能要一小時以上，所以範圍要縮小：拉 `qwen2.5-coder:3b` 或 `7b`（用 Modelfile 設 `num_ctx 8192`），以 `--model ollama/<模型名>` 只跑 g3 × 2–3 題 × seed 0，晚上掛著跑。
+- 比較對象是同家族的雲端主模型（Groq 上的 Qwen3 32B），結論寫成「本地小模型 vs 雲端大模型」的品質與時間取捨。時間不夠就直接寫成未來工作。
 - `analyze.py` 加一張雲端 vs 本地的 pass_rate、cost、time 比較表。
 
 ---
@@ -289,6 +318,6 @@ def run_task(task_dir: str, group: str, out_dir: str, model: str, seed: int) -> 
 - [ ] `baseline/human_sop.json` 通過 `validate_sop`
 - [ ] `pytest tests_b -q` 全過
 - [ ] `python -m experiments.run_all --dry-run` 列出正確組合
-- [ ] `results/results.csv`、所有 `table_*.md`、`fig_*.png` 產出
+- [ ] `results/results.csv`、所有 `table_*.md`、`fig_*.png` 產出（含 `table_judges.md`、`fig_judges.png`）
 - [ ] g1 執行從未讀取 `acceptance/` 或 `_reference/`
 - [ ] 全程只用 2.7 的免費端點；`results/RUN_PLAN.md` 記錄實際跑了幾天、各模型用了多少次呼叫
