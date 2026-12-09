@@ -1,0 +1,7 @@
+openai
+google-genai
+pydantic>=2
+python-dotenv
+pytest
+pytest-timeout
+tenacity
