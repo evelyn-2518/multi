@@ -1,5 +1,8 @@
 """SOP 生成代理（g3）：依需求的專案特性自動產生 SOP。
 
+專案特性分析（analysis）與 SOP 分開：sop.json 只有 project 與 steps，analysis 另存 sop_analysis.json，
+不放進 sop.json / sop.md（評審看 sop.md，g3 不能比 g2 多一段說明）。
+
 用法（只讀 requirement.md，不碰 acceptance/、_reference/）：
     python -m agents.sop_generator tasks/_dev/dev_todo --seed 0 --out runs/_preview/dev_todo
 """
@@ -7,7 +10,7 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 from common.llm import call, extract_json
 from common.sop_schema import SOP, is_code_file, is_test_file, validate_sop
@@ -124,14 +127,11 @@ def check_generated(sop: dict) -> List[str]:
     return errors
 
 
-def _normalize(data: dict) -> dict:
-    """只保留 SOP 欄位（加上 analysis），去掉模型多給的雜項欄位。"""
+def _split(data: dict) -> Tuple[dict, dict]:
+    """拆成 (sop, analysis)：sop 只保留 project 與 steps（去掉模型多給的雜項欄位）。"""
     sop = SOP.model_validate(data).model_dump()
-    out = {"project": sop["project"]}
-    if isinstance(data.get("analysis"), dict):
-        out["analysis"] = data["analysis"]
-    out["steps"] = sop["steps"]
-    return out
+    analysis = data.get("analysis") if isinstance(data.get("analysis"), dict) else {}
+    return {"project": sop["project"], "steps": sop["steps"]}, analysis
 
 
 def _parse_json(text: str):
@@ -146,8 +146,11 @@ def _parse_json(text: str):
 
 
 def run_generation_loop(messages: List[dict], model: str, seed: Optional[int], log_path: Optional[str],
-                        step: str = "sop_generate") -> dict:
-    """呼叫模型 → 驗證 → 失敗時把錯誤附回對話重產（最多 MAX_FIX_ATTEMPTS 次）。A7 修正 SOP 時也共用。"""
+                        step: str = "sop_generate") -> Tuple[dict, dict]:
+    """呼叫模型 → 驗證 → 失敗時把錯誤附回對話重產（最多 MAX_FIX_ATTEMPTS 次）。A7 修正 SOP 時也共用。
+
+    回傳 (sop, analysis)。
+    """
     messages = list(messages)
     errors: List[str] = []
     text = ""
@@ -162,7 +165,7 @@ def run_generation_loop(messages: List[dict], model: str, seed: Optional[int], l
         else:
             errors = check_generated(data)
             if not errors:
-                return _normalize(data)
+                return _split(data)
         messages += [
             {"role": "assistant", "content": text},
             {"role": "user", "content": "這份 SOP 沒有通過驗證，錯誤如下：\n"
@@ -181,8 +184,15 @@ def build_messages(requirement: str) -> List[dict]:
     ]
 
 
-def generate_sop(requirement: str, model: str, seed: Optional[int], log_path: Optional[str]) -> dict:
+def generate_sop_with_analysis(requirement: str, model: str, seed: Optional[int],
+                               log_path: Optional[str]) -> Tuple[dict, dict]:
+    """回傳 (sop, analysis)；run_task 用它把 analysis 另存 sop_analysis.json。"""
     return run_generation_loop(build_messages(requirement), model, seed, log_path)
+
+
+def generate_sop(requirement: str, model: str, seed: Optional[int], log_path: Optional[str]) -> dict:
+    """回傳只含 project 與 steps 的 SOP。"""
+    return generate_sop_with_analysis(requirement, model, seed, log_path)[0]
 
 
 def _main() -> int:
@@ -197,16 +207,17 @@ def _main() -> int:
     ap.add_argument("task_dir")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--model", default=MAIN_MODEL)
-    ap.add_argument("--out", required=True, help="輸出資料夾（寫入 sop.json、sop.md、log.jsonl）")
+    ap.add_argument("--out", required=True, help="輸出資料夾（寫入 sop.json、sop.md、sop_analysis.json、log.jsonl）")
     args = ap.parse_args()
 
     requirement = (Path(args.task_dir) / "requirement.md").read_text(encoding="utf-8")
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    sop = generate_sop(requirement, args.model, args.seed, str(out / "log.jsonl"))
+    sop, analysis = generate_sop_with_analysis(requirement, args.model, args.seed, str(out / "log.jsonl"))
     (out / "sop.json").write_text(json.dumps(sop, ensure_ascii=False, indent=2), encoding="utf-8")
     (out / "sop.md").write_text(sop_to_markdown(SOP.model_validate(sop)), encoding="utf-8")
-    print(f"已寫入 {out / 'sop.json'}、{out / 'sop.md'}")
+    (out / "sop_analysis.json").write_text(json.dumps(analysis, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"已寫入 {out / 'sop.json'}、{out / 'sop.md'}、{out / 'sop_analysis.json'}")
     return 0
 
 
