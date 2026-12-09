@@ -25,6 +25,25 @@ from common.config import CACHE_DIR, RPM_LIMITS
 
 TIMEOUT_S = 120          # 雲端單次 timeout
 OLLAMA_TIMEOUT_S = 300   # 本機 CPU 較慢
+MAX_CONTINUATIONS = 8    # 輸出被截斷時最多接續幾次
+
+# 單次輸出 token 上限（環境變數 MAX_OUTPUT_TOKENS_GROQ 等）。Groq 免費方案有「每分鐘輸出 token」(OTPM) 限制，
+# 單次預估輸出超過它會直接被拒（等待也沒用），所以單次設在限制以下，超過的部分由 call() 自動接續。
+_DEFAULT_MAX_OUTPUT = {"groq": 900}
+
+
+def _max_output_tokens(provider: str) -> Optional[int]:
+    raw = os.getenv(f"MAX_OUTPUT_TOKENS_{provider.upper()}", "").strip()
+    if raw:
+        try:
+            return int(raw) if int(raw) > 0 else None
+        except ValueError:
+            pass
+    return _DEFAULT_MAX_OUTPUT.get(provider)
+
+
+_CONTINUE_HINT = ("你的輸出因長度限制被截斷了。請從中斷處直接接著輸出剩下的內容：不要重複已輸出的部分，"
+                  "不要重新開始，不要加任何說明。")
 MAX_ATTEMPTS = 5
 MIN_429_WAIT_S = 20
 MAX_BACKOFF_S = 120
@@ -75,11 +94,12 @@ class _CallError(Exception):
     """供應商呼叫錯誤的統一包裝，供重試判斷用。"""
 
     def __init__(self, message: str, status: Optional[int] = None,
-                 retry_after: Optional[float] = None, retryable: bool = False):
+                 retry_after: Optional[float] = None, retryable: bool = False, too_large: bool = False):
         super().__init__(message)
         self.status = status
         self.retry_after = retry_after
         self.retryable = retryable
+        self.too_large = too_large
 
     @property
     def is_rate_limit(self) -> bool:
@@ -306,11 +326,12 @@ def _call_gemini(model_id: str, messages: List[dict], temperature: float,
     usage = resp.usage_metadata
     tin = (usage.prompt_token_count or 0) if usage else 0
     tout = ((usage.candidates_token_count or 0) + (getattr(usage, "thoughts_token_count", 0) or 0)) if usage else 0
-    return text, tin, tout
+    truncated = bool(resp.candidates) and str(resp.candidates[0].finish_reason or "").endswith("MAX_TOKENS")
+    return text, tin, tout, truncated
 
 
 def _call_openai_compat(provider: str, model_id: str, messages: List[dict], temperature: float,
-                        seed: Optional[int], json_mode: bool) -> Tuple[str, int, int]:
+                        seed: Optional[int], json_mode: bool) -> Tuple[str, int, int, bool]:
     import openai
 
     if provider not in _clients:
@@ -330,6 +351,9 @@ def _call_openai_compat(provider: str, model_id: str, messages: List[dict], temp
         kwargs = dict(model=model_id, temperature=temperature)
         if seed is not None:
             kwargs["seed"] = seed
+        max_out = _max_output_tokens(provider)
+        if max_out:
+            kwargs["max_tokens"] = max_out
         if json_mode and "format" not in unsupported:
             kwargs["response_format"] = {"type": "json_object"}
         elif json_mode:
@@ -368,18 +392,24 @@ def _call_openai_compat(provider: str, model_id: str, messages: List[dict], temp
         except (TypeError, ValueError, AttributeError):
             pass
         code = e.status_code
+        too_large = "request too large" in str(e.message).lower()
+        if too_large:
+            # Groq 的 413 "Request too large"：可能是這一分鐘已用量加上本次超過上限（等一分鐘就會過），
+            # 也可能是單次請求本身就超過上限。等 60 秒重試一次，仍失敗就放棄（見 _stop）。
+            raise _CallError(f"{code}: {e.message}（請求超過供應商每分鐘 token 上限；若持續發生請調低 "
+                             f"MAX_OUTPUT_TOKENS_{provider.upper()} 或縮短輸入）",
+                             status=None, retry_after=60, retryable=True, too_large=True) from e
         raise _CallError(f"{code}: {e.message}", status=code, retry_after=ra,
                          retryable=code in (408, 409, 429) or code >= 500) from e
     except (openai.APITimeoutError, openai.APIConnectionError) as e:
         raise _CallError(f"{type(e).__name__}: {e}", retryable=True) from e
 
     text = (resp.choices[0].message.content or "") if resp.choices else ""
-    if json_mode and "format" in unsupported:
-        text = extract_json(strip_think(text))
+    truncated = bool(resp.choices) and resp.choices[0].finish_reason == "length"
     usage = resp.usage
     tin = (usage.prompt_tokens or 0) if usage else 0
     tout = (usage.completion_tokens or 0) if usage else 0
-    return text, tin, tout
+    return text, tin, tout, truncated
 
 
 # ---------------------------------------------------------------- 重試
@@ -389,6 +419,8 @@ def _wait(rs: RetryCallState) -> float:
     backoff = min(MAX_BACKOFF_S, 2 ** rs.attempt_number)
     if isinstance(exc, _CallError) and exc.is_rate_limit:
         return max(MIN_429_WAIT_S, exc.retry_after or 0, backoff)
+    if isinstance(exc, _CallError) and exc.retry_after:
+        return max(exc.retry_after, backoff)
     return backoff
 
 
@@ -396,19 +428,54 @@ def _stop(rs: RetryCallState) -> bool:
     if stop_after_attempt(MAX_ATTEMPTS)(rs):
         return True
     exc = rs.outcome.exception() if rs.outcome else None
-    # 明確是「每日」額度：重試一次仍失敗就停，不浪費時間
-    return isinstance(exc, _CallError) and exc.looks_daily and rs.attempt_number >= 2
+    # 明確是「每日」額度、或請求過大：重試一次仍失敗就停，不浪費時間
+    return isinstance(exc, _CallError) and (exc.looks_daily or exc.too_large) and rs.attempt_number >= 2
+
+
+_HEADER_LINE_RE = re.compile(r"^\s*#{2,4}\s*FILE\s*:", re.IGNORECASE)
+
+
+def _join_continuation(sofar: str, piece: str) -> str:
+    """接上續寫內容。模型續寫時常會：重新輸出 `### FILE:` 標頭與 ```lang 開頭、或重寫前文最後幾行（含被截斷的半行）。
+
+    1. 前文停在未收尾的 code block 時，去掉續寫開頭的檔案標頭與「非收尾」的 fence 行；
+    2. 去掉續寫開頭與前文結尾重疊的行（最後一行可能只寫了一半，用前綴比對）。
+    """
+    open_fence = sum(1 for ln in sofar.split("\n") if ln.strip().startswith("```")) % 2 == 1
+    lines = piece.split("\n")
+    restarted = False   # 續寫是否重新開頭（去掉過標頭／fence），若是則內容從新的一行開始
+    if open_fence:
+        while lines and (not lines[0].strip() or _HEADER_LINE_RE.match(lines[0])
+                         or (lines[0].strip().startswith("```") and lines[0].strip() != "```")):
+            restarted = restarted or bool(lines[0].strip())
+            lines.pop(0)
+    ends_nl = sofar.endswith("\n")
+    head = sofar.split("\n")
+    if ends_nl:
+        head = head[:-1]
+    for k in range(min(8, len(head), len(lines)), 0, -1):
+        tail, cand = head[-k:], lines[:k]
+        if not all(a.strip() == b.strip() for a, b in zip(tail[:-1], cand[:-1])):
+            continue
+        last, first = tail[-1].strip(), cand[-1].strip()
+        # 前文以換行結尾：最後一行是完整的，要完全相同；否則最後一行可能只寫了一半，用前綴比對
+        same = (last == first) if ends_nl else first.startswith(last)
+        if same and len("".join(t.strip() for t in tail)) >= 8:   # 太短的重疊（如單一括號）不算
+            return "\n".join(head[:-k] + lines)
+    if restarted:
+        return sofar + ("" if sofar.endswith("\n") else "\n") + "\n".join(lines)
+    return sofar + piece   # 從中斷處（可能是行中間）直接接著寫
 
 
 def _invoke(provider: str, model: str, messages: List[dict], temperature: float,
             seed: Optional[int], json_mode: bool) -> Tuple[str, int, int]:
     model_id = _strip_prefix(model, provider)
 
-    def once():
+    def once(msgs: List[dict], jm: bool):
         _throttle(provider)
         if provider == "gemini":
-            return _call_gemini(model_id, messages, temperature, seed, json_mode)
-        return _call_openai_compat(provider, model_id, messages, temperature, seed, json_mode)
+            return _call_gemini(model_id, msgs, temperature, seed, jm)
+        return _call_openai_compat(provider, model_id, msgs, temperature, seed, jm)
 
     retrying = Retrying(
         stop=_stop,
@@ -417,7 +484,22 @@ def _invoke(provider: str, model: str, messages: List[dict], temperature: float,
         reraise=True,
     )
     try:
-        return retrying(once)
+        text, tin, tout, truncated = retrying(once, messages, json_mode)
+        continued = 0
+        while truncated and continued < MAX_CONTINUATIONS:
+            # 輸出被截斷：把已輸出的內容當成 assistant 訊息，請模型接著寫（續寫不用 JSON 模式，最後再擷取）
+            continued += 1
+            msgs = list(messages) + [{"role": "assistant", "content": text},
+                                     {"role": "user", "content": _CONTINUE_HINT}]
+            piece, t_in, t_out, truncated = retrying(once, msgs, False)
+            text = _join_continuation(text, piece)
+            tin, tout = tin + t_in, tout + t_out
+        if truncated:
+            warnings.warn(f"{model} 輸出接續 {MAX_CONTINUATIONS} 次後仍被截斷", stacklevel=3)
+        unsupported = _unsupported.get(f"{provider}/{model_id}", set())
+        if json_mode and (continued or "format" in unsupported):
+            text = extract_json(strip_think(text))
+        return text, tin, tout
     except _CallError as e:
         if e.looks_quota:
             raise QuotaExhausted(provider, model, str(e)[:500]) from e

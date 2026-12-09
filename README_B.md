@@ -327,3 +327,27 @@ def run_task(task_dir: str, group: str, out_dir: str, model: str, seed: int) -> 
 - [ ] `results/results.csv`、所有 `table_*.md`、`fig_*.png` 產出（含 `table_judges.md`、`fig_judges.png`）
 - [ ] g1 執行從未讀取 `acceptance/` 或 `_reference/`
 - [ ] 全程只用 2.7 的免費端點；`results/RUN_PLAN.md` 記錄實際跑了幾天、各模型用了多少次呼叫
+
+---
+
+## 5. 來自 A 的通知（由 A 維護，B 只需閱讀；第 2 節共用約定不變）
+
+1. **g3 的 run 多一個檔案 `sop_analysis.json`**：SOP 生成代理的專案特性分析（規模、是否需要 UI／儲存／資料庫、風險、省略或新增階段的理由）另存在 `runs/{task_id}/g3_ai/{seed}/sop_analysis.json`。
+   - `sop.json` 只有 `project` 與 `steps`；`sop.md` 不含任何分析內容（評審看 `sop.md`，g3 不會比 g2 多一段說明）。
+   - B8 的 SOP 品質評分請**不要**把 `sop_analysis.json` 給評審模型；B9 的案例分析需要時可以讀。
+2. **`runs/` 底下有 `_` 開頭的資料夾**（例如 `runs/_preview/`）是 A 的開發預覽，不是實驗結果。`eval/collect.py` 掃描 `runs/*/*/*/` 時請略過 `_` 開頭的 task 資料夾（與 `tasks/` 略過 `_dev`、`_srdd` 的規則相同）。
+3. **`validate_sop` 規則**：除了 2.4 的結構檢查，還要求「至少一個步驟產出程式檔（非 test_ 的 `.py`）」且「至少一個步驟產出 `test_*.py`」。`baseline/human_sop.json` 的測試員步驟（output `test_main.py`、`next: "on_test_fail: 4"`）已符合；請在 B3 完成後實際跑一次 `validate_sop` 確認回傳空 list。
+4. **家族判斷函式**：`common.config.family_of(model) -> str | None`，依模型名稱判斷家族（先去掉 `groq/`、`openrouter/`、`ollama/` 前綴）：`qwen`→Qwen、`gemini`/`gemma`→Google、`gpt-oss`→OpenAI、`nemotron`→NVIDIA、`ernie`→Baidu、`phi`→Microsoft、`muse`/`llama`→Meta、`mistral`→Mistral；無法判斷回傳 `None`。B8 檢查評分模型與主模型不同家族時請直接用它，不要另寫一套。
+5. **`common.llm.call()` 已處理的事（B 不必重做）**：
+   - Qwen 主模型自動關閉思考模式，回傳前刪掉 `<think>...</think>`；`json_mode=True` 時回傳的就是 JSON 字串。
+   - 節流、429 退避重試、每日額度用盡拋 `common.llm.QuotaExhausted`（B7 收到就停止派工）。
+   - 磁碟快取 key 含 `seed`；命中快取不呼叫 API，但仍寫一行 log（`latency_s` 為 0）。
+   - `ollama/` 單次 timeout 300 秒，雲端 120 秒。
+6. **檢查模型是否可用**：`python scripts/ping_models.py`（加 `--json` 一併測 JSON 模式）會對 `.env` 中所有模型各呼叫一次，並檢查審核／評分模型數量、家族不撞主模型、審核與評分不重疊、OpenRouter 只用 `:free`。評分 2 的 `ollama/` 模型需要先在本機啟動 Ollama 服務。
+7. **Windows 編碼注意（驗收測試）**：Windows 上子行程預設以 cp950 輸出，若驗收測試用 `subprocess` 執行 CLI 並以 UTF-8 讀取中文輸出會失敗。請在驗收測試的 `subprocess.run(...)` 加 `env={**os.environ, "PYTHONIOENCODING": "utf-8"}`（範例見 `tasks/_dev/dev_todo/acceptance/test_acceptance.py`）。`eval/acceptance.py` 啟動 pytest 時也建議同樣固定 UTF-8。
+8. **開發用題目**：`tasks/_dev/dev_calc`、`tasks/_dev/dev_todo` 是 A 的自測題（`source: "dev"`），B 的腳本請照既有規則略過 `_dev`。其 `requirement.md` 的介面規格開頭沿用 B2 的固定說明句，可作為格式參考。
+9. **沙盒 `executor/sandbox.py`（B 的 `eval/acceptance.py` 可直接沿用）**：`smoke_run(code_dir)`、`run_pytest(code_dir, tests_dir) -> {passed, total, output}` 都在臨時副本中執行，不污染 `code/`；子行程一律 `stdin=DEVNULL`、有 timeout，env 固定 `PYTHONIOENCODING=utf-8`、`PYTHONUTF8=1`，並移除名稱含 `API_KEY`/`TOKEN`/`SECRET`/`PASSWORD` 的環境變數（生成的程式拿不到金鑰）。可用 `sandbox.sandbox_env()` 取得同一份 env。`total` 不含 skipped。
+10. **主模型的免費額度很緊（2026-12 實測 Groq `qwen/qwen3.8-27b`）**：每分鐘輸出 token（OTPM）上限約 1000、每分鐘輸入 token（ITPM）上限約 7000，大約每分鐘只能處理一個大請求。`common.llm.call()` 已處理：
+    - Groq 單次 `max_tokens` 預設 900（環境變數 `MAX_OUTPUT_TOKENS_GROQ`），輸出被截斷時自動請模型接續並拼接（處理重複的 `### FILE:` 標頭、重開的 code fence 與重寫的半行），log 中的 tokens 為各段加總；
+    - 413「Request too large」等 60 秒重試一次，仍失敗才拋錯。
+    - **對 B4（g1 一次呼叫寫完程式與測試）的影響**：輸出通常超過 900 tokens，會自動接續，不需另外處理；但 prompt 要精簡，單次輸入請控制在約 5000 tokens 以內。實測一個 dev_todo 的 g3 run 約 8 分鐘，B7 的 `--workers` 建議用 1（主模型限制是以「模型」計，不因多行程而增加）。

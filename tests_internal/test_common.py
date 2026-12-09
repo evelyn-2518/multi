@@ -123,3 +123,54 @@ def test_strip_think():
     assert strip_think("推理…</think>答案") == "答案"
     assert strip_think("<think>被截斷的推理") == ""
     assert strip_think("沒有思考段落") == "沒有思考段落"
+
+
+def test_invoke_continues_truncated_output(monkeypatch):
+    from common import llm
+    pieces = [("### FILE: main.py\n```python\ndef f():\n", 10, 5, True),
+              ("```python\n    return 1\n```\n", 20, 4, False)]
+    seen = []
+
+    def fake(provider, model_id, msgs, temperature, seed, jm):
+        seen.append((msgs, jm))
+        return pieces[len(seen) - 1]
+
+    monkeypatch.setattr(llm, "_call_openai_compat", fake)
+    monkeypatch.setattr(llm, "_throttle", lambda p: None)
+    text, tin, tout = llm._invoke("groq", "groq/m", [{"role": "user", "content": "q"}], 0.7, 0, False)
+    assert text == "### FILE: main.py\n```python\ndef f():\n    return 1\n```\n"   # 重開的 fence 被去掉
+    assert (tin, tout) == (30, 9)
+    assert seen[1][0][-2]["role"] == "assistant" and "截斷" in seen[1][0][-1]["content"]
+
+
+def test_request_too_large_retried_once(monkeypatch):
+    import pytest
+    from common import llm
+    calls = []
+
+    def fake(*a):
+        calls.append(1)
+        raise llm._CallError("413: Request too large ... OTPM", retry_after=60, retryable=True, too_large=True)
+
+    monkeypatch.setattr(llm, "_call_openai_compat", fake)
+    monkeypatch.setattr(llm, "_throttle", lambda p: None)
+    monkeypatch.setattr(llm.time, "sleep", lambda s: None)   # tenacity 的等待
+    import tenacity
+    monkeypatch.setattr(tenacity.nap, "sleep", lambda s: None)
+    with pytest.raises(RuntimeError):
+        llm._invoke("groq", "groq/m", [{"role": "user", "content": "q"}], 0.7, 0, False)
+    assert len(calls) == 2   # 等一分鐘重試一次，仍失敗就放棄
+
+
+def test_join_continuation_cases():
+    from common.llm import _join_continuation as j
+    fence = "```"
+    head = f"### FILE: main.py\n{fence}python\nfor t in ts:\n    s = 'x' if t else \""
+    # 1. 重開標頭與 fence，並重寫被截斷的半行（實際遇到的情況）
+    piece = f"### FILE: main.py\n{fence}python\n    s = 'x' if t else \" \"\n    print(s)\n{fence}\n"
+    assert j(head, piece) == f"### FILE: main.py\n{fence}python\nfor t in ts:\n    s = 'x' if t else \" \"\n    print(s)\n{fence}\n"
+    # 2. 從行中間直接接著寫
+    assert j(head, ' "\n    print(s)\n') == head + ' "\n    print(s)\n'
+    # 3. 重寫了前面完整的兩行
+    a = "line1\nline2\nline3\n"
+    assert j(a, "line2\nline3\nline4\n") == "line1\nline2\nline3\nline4\n"
