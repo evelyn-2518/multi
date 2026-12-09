@@ -82,7 +82,7 @@ runs/{task_id}/{group}/{seed}/        group ∈ {g1_nosop, g2_human, g3_ai}；se
 ### 2.4 共用程式介面（簽名固定）
 ```python
 # common/config.py
-MAIN_MODEL: str            # 三組共用的主模型，環境變數 MAIN_MODEL（方案 B：Groq 上的 Qwen3 32B，見 2.7）
+MAIN_MODEL: str            # 三組共用的主模型，環境變數 MAIN_MODEL（方案 B：Groq 上的 Qwen3.8 27B，見 2.7）
 REVIEWER_MODELS: list[str] # 審核用，2 個，與主模型不同家族；環境變數 REVIEWER_MODELS（逗號分隔）
 JUDGE_MODELS: list[str]    # 評分用，3 個，不含主模型家族，且不可與 REVIEWER_MODELS 重疊；環境變數 JUDGE_MODELS
 FALLBACK_MAIN_MODEL: str | None  # 建議留空（換主模型等於換實驗條件）；環境變數，可空
@@ -141,28 +141,30 @@ def run_task(task_dir: str, group: str, out_dir: str, model: str, seed: int) -> 
 
 | 前綴 | 供應商 | 端點 | 金鑰環境變數 | 用途 |
 | --- | --- | --- | --- | --- |
-| `groq/` | Groq 免費方案 | OpenAI 相容 `https://api.groq.com/openai/v1` | `GROQ_API_KEY` | 主模型、審核 2、評分 1 |
+| `groq/` | Groq 免費方案 | OpenAI 相容 `https://api.groq.com/openai/v1` | `GROQ_API_KEY` | 主模型、評分 1 |
 | `gemini-` | Google AI Studio 免費方案 | google-genai SDK | `GOOGLE_API_KEY` | 審核 1 |
-| `openrouter/`（模型 ID 以 `:free` 結尾） | OpenRouter 免費模型 | OpenAI 相容 `https://openrouter.ai/api/v1` | `OPENROUTER_API_KEY` | 評分 3（每日額度很少） |
+| `openrouter/`（模型 ID 以 `:free` 結尾） | OpenRouter 免費模型 | OpenAI 相容 `https://openrouter.ai/api/v1` | `OPENROUTER_API_KEY` | 審核 2、評分 3（兩者共用每日約 50 次，要分天跑） |
 | `ollama/` | 本機 Ollama（CPU 即可） | OpenAI 相容 `http://localhost:11434/v1` | 無 | 評分 2、RQ3（選用） |
 
 **模型分配（固定，六個角色分屬六個不同家族）**：
 
 | 角色 | 建議模型 | 家族 | 環境變數 |
 | --- | --- | --- | --- |
-| 主模型（三組共用） | Groq：Qwen3 32B | Qwen（阿里） | `MAIN_MODEL` |
-| 審核 1 | Google AI Studio：Gemini 2.5 Flash | Gemini（Google） | `REVIEWER_MODELS` 第 1 個 |
-| 審核 2 | Groq：Llama 3.3 70B | Llama（Meta） | `REVIEWER_MODELS` 第 2 個 |
+| 主模型（三組共用） | Groq：Qwen3.8 27B（預覽版） | Qwen（阿里） | `MAIN_MODEL` |
+| 審核 1 | Google AI Studio：Gemini 3.5 Flash-Lite | Gemini（Google） | `REVIEWER_MODELS` 第 1 個 |
+| 審核 2 | OpenRouter：NVIDIA Nemotron（`:free`） | Nemotron（NVIDIA） | `REVIEWER_MODELS` 第 2 個 |
 | 評分 1 | Groq：GPT-OSS | GPT-OSS（OpenAI） | `JUDGE_MODELS` 第 1 個 |
-| 評分 2 | Ollama 本機 CPU：Phi-4-mini 或 Mistral 7B | Phi（微軟）或 Mistral | `JUDGE_MODELS` 第 2 個 |
-| 評分 3 | OpenRouter：NVIDIA Nemotron（`:free`） | Nemotron（NVIDIA） | `JUDGE_MODELS` 第 3 個 |
+| 評分 2 | Ollama 本機 CPU：Phi-4-mini | Phi（微軟） | `JUDGE_MODELS` 第 2 個 |
+| 評分 3 | OpenRouter：Meta Muse Ember（`:free`） | Muse（Meta） | `JUDGE_MODELS` 第 3 個 |
 
 - **審核模型和評分模型不可重疊**：否則 g3 的 SOP 等於先被評審「改到滿意」再打分，分數會偏高，對 g2 不公平。
 - 模型 ID 會變動：開工時到各家主控台的模型清單與 Limits 頁確認實際可用的免費模型與額度，填進 `.env`，**不要寫死在程式裡**。某模型下架時換**同家族**的其他模型，不要換成會和其他角色撞家族的模型。
-- **Qwen3 要關掉思考模式**：Qwen3 預設會先輸出一長段 `<think>` 推理，浪費額度又會弄壞 JSON 與 `### FILE:` 格式。呼叫時關閉思考（Groq 的 reasoning 相關參數，或在 prompt 結尾加 `/no_think`），並在 `call()` 回傳前刪掉任何 `<think>...</think>` 段落。
+- **Qwen 主模型要關掉思考模式**：Qwen3 預設會先輸出一長段 `<think>` 推理，浪費額度又會弄壞 JSON 與 `### FILE:` 格式。呼叫時關閉思考（Groq 的 reasoning 相關參數，或在 prompt 結尾加 `/no_think`），並在 `call()` 回傳前刪掉任何 `<think>...</think>` 段落。
 - **主模型的每日 token 額度是最大瓶頸**：Groq 免費方案的上限是「每個模型」分開算的，包含每分鐘請求數與每日 token 數。主模型被三組共用、呼叫最多，很可能一天跑不完，要靠可續跑的批次腳本分幾天跑。兩人各自的 Groq key 可輪流使用（同一個模型，不影響實驗條件）。
 - **Ollama 只用 CPU**：只拉評分 2 用的小模型（約 2–5GB），用 Modelfile 設 `PARAMETER num_ctx 8192`，並發數 1；單次呼叫 timeout 設 300 秒。評分總共只有幾十次，晚上掛著跑即可。
 - 評分模型不可與主模型同家族（所以評分不用任何 Qwen 模型）。
+- 家族判斷依模型名稱，不依供應商：`qwen`→Qwen、`gemini`/`gemma`→Google、`nemotron`→NVIDIA、`gpt-oss`→OpenAI、`phi`→Microsoft、`muse`/`llama`→Meta、`mistral`→Mistral、`ernie`→Baidu。
+- 2026-12 實測：Groq 的 `qwen/qwen3-32b`、`llama-3.3-70b-versatile` 與 Google 的 `gemini-2.5-flash`（新用戶）都已停用，故改用上表。主模型是 Groq 預覽版，可能突然下架；下架時整批換成同家族新版本並在報告記錄。
 - 免費方案會被限速：每次 API 呼叫前依 `RPM_LIMITS` 節流；遇到 429 先指數退避重試。若錯誤訊息顯示是**每日額度用盡**，`call()` 拋出 `common.llm.QuotaExhausted`，批次腳本收到後停止派新工作、等隔天續跑（建議不要換主模型，等隔天額度恢復即可；若真的要用 `FALLBACK_MAIN_MODEL`，同一題三組必須用同一個主模型，換模型時整題重跑並記錄）。
 - 快取非常重要：所有重跑都先查 `.cache/`，避免浪費免費額度。
 - 成本指標：實際花費一律為 0。`log.jsonl` 的 `cost_usd` 記錄「若改用付費方案的等價成本」（依 `common/llm.py` 的 `PRICES` 表，填各家官方付費價格），報告中說明這是估算值。
@@ -271,10 +273,10 @@ def run_task(task_dir: str, group: str, out_dir: str, model: str, seed: int) -> 
 - `--dry-run`：只列出將執行的組合。
 - 收到 `common.llm.QuotaExhausted`：停止派新工作、等手上的工作結束、印出「今日額度用盡，已完成 X／Y，明天再執行同一指令即可續跑」後正常結束（exit code 0）。
 - `--max-calls N`（選用）：本次執行累計 API 呼叫數（從 log 計，不含快取命中）達到 N 就停，用來保留額度給評分。
-- 開跑前先用 `--tasks` 指定 2 題試跑，從 log 算出「每題三組平均呼叫次數與 token 數」，對照各模型每日額度（**主模型 Groq Qwen3 32B 的每日 token 上限最可能先用完**），估算需要幾天跑完並寫在 `results/RUN_PLAN.md`。超過可用天數就照砍項順序先砍 seed、再砍題數。
+- 開跑前先用 `--tasks` 指定 2 題試跑，從 log 算出「每題三組平均呼叫次數與 token 數」，對照各模型每日額度（**主模型的 Groq 每日 token 上限，以及審核 2＋評分 3 共用的 OpenRouter 每日約 50 次，最可能先用完**），估算需要幾天跑完並寫在 `results/RUN_PLAN.md`。超過可用天數就照砍項順序先砍 seed、再砍題數。
 
 ### 步驟 B8：SOP 品質評分 `eval/sop_judge.py`
-- 評審：`config.JUDGE_MODELS`（依 2.7：Groq 的 GPT-OSS、Ollama 本機 CPU 小模型、OpenRouter 的 Nemotron；**不含主模型家族，也不可包含任何審核模型**）；temperature=0、json_mode。
+- 評審：`config.JUDGE_MODELS`（依 2.7：Groq 的 GPT-OSS、Ollama 本機 CPU 的 Phi-4-mini、OpenRouter 的 Meta Muse Ember；**不含主模型家族，也不可包含任何審核模型**）；temperature=0、json_mode。
 - 額度：OpenRouter 免費模型沒儲值時每天只有約 50 次，評分 3 一定要分天評；先評已完成的 run；若遇到 `QuotaExhausted` 就存檔停止，隔天續評（增量執行）。Ollama 在 CPU 上慢，並發數 1。
 - 評分對象：所有 g3 的 `sop.json`（最終版）、**所有 g3 的 `sop_draft.json`（審核前初版）**，以及 g2 的人工 SOP **每題各評一次**（同一份 SOP 套在不同需求上適合度不同）。初版與最終版的分數差，就是「多模型審核有沒有用」的證據，不需要多跑實驗。
 - Prompt：附需求全文 + `sop.md`；四面向各給 1–5 分並附一句理由：
@@ -311,7 +313,7 @@ def run_task(task_dir: str, group: str, out_dir: str, model: str, seed: int) -> 
 
 ### 步驟 B10（選用，時間夠才做）：RQ3 本地模型
 - 沒有顯卡時，本機模型只能用 CPU 跑，一次 g3 可能要一小時以上，所以範圍要縮小：拉 `qwen2.5-coder:3b` 或 `7b`（用 Modelfile 設 `num_ctx 8192`），以 `--model ollama/<模型名>` 只跑 g3 × 2–3 題 × seed 0，晚上掛著跑。
-- 比較對象是同家族的雲端主模型（Groq 上的 Qwen3 32B），結論寫成「本地小模型 vs 雲端大模型」的品質與時間取捨。時間不夠就直接寫成未來工作。
+- 比較對象是同家族的雲端主模型（Groq 上的 Qwen3.8 27B），結論寫成「本地小模型 vs 雲端大模型」的品質與時間取捨。時間不夠就直接寫成未來工作。
 - `analyze.py` 加一張雲端 vs 本地的 pass_rate、cost、time 比較表。
 
 ---

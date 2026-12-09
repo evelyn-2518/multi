@@ -78,10 +78,10 @@ runs/{task_id}/{group}/{seed}/        group ∈ {g1_nosop, g2_human, g3_ai}；se
 ### 2.4 共用程式介面（簽名固定）
 ```python
 # common/config.py
-MAIN_MODEL: str            # 三組共用的主模型，環境變數 MAIN_MODEL（例：gemini-flash 系列中免費每日額度最高者）
+MAIN_MODEL: str            # 三組共用的主模型，環境變數 MAIN_MODEL（方案 B：Groq 上的 Qwen3.8 27B，見 2.7）
 REVIEWER_MODELS: list[str] # 審核用，2 個，與主模型不同家族；環境變數 REVIEWER_MODELS（逗號分隔）
-JUDGE_MODELS: list[str]    # 評分用，3 個，不含主模型家族；環境變數 JUDGE_MODELS
-FALLBACK_MAIN_MODEL: str | None  # 主模型每日額度用完時才用；環境變數，可空
+JUDGE_MODELS: list[str]    # 評分用，3 個，不含主模型家族，且不可與 REVIEWER_MODELS 重疊；環境變數 JUDGE_MODELS
+FALLBACK_MAIN_MODEL: str | None  # 建議留空（換主模型等於換實驗條件）；環境變數，可空
 MAX_ITER = 3
 REVIEW_ROUNDS = 2
 RPM_LIMITS: dict[str, int] # 各供應商每分鐘請求上限（自行節流用），環境變數 RPM_GEMINI/RPM_GROQ/RPM_OPENROUTER
@@ -133,16 +133,35 @@ def run_task(task_dir: str, group: str, out_dir: str, model: str, seed: int) -> 
 ### 2.7 全免費規則（兩人都必須遵守）
 本專案**不花任何錢**：不綁信用卡、不開付費方案、不儲值。只用以下免費來源：
 
+**本專案採「方案 B：沒有顯卡」**：主模型、審核、評分都在雲端免費 API 上跑；本機 Ollama 只用 CPU 跑一個小模型當評分者（評分呼叫次數少，CPU 慢一點沒關係）。
+
 | 前綴 | 供應商 | 端點 | 金鑰環境變數 | 用途 |
 | --- | --- | --- | --- | --- |
-| `gemini-` | Google AI Studio 免費方案 | google-genai SDK | `GOOGLE_API_KEY` | 主模型 |
-| `groq/` | Groq 免費方案 | OpenAI 相容 `https://api.groq.com/openai/v1` | `GROQ_API_KEY` | 審核、評分 |
-| `openrouter/`（模型 ID 以 `:free` 結尾） | OpenRouter 免費模型 | OpenAI 相容 `https://openrouter.ai/api/v1` | `OPENROUTER_API_KEY` | 備用（每日額度很少） |
-| `ollama/` | 本機 Ollama | OpenAI 相容 `http://localhost:11434/v1` | 無 | 評分備用、RQ3 |
+| `groq/` | Groq 免費方案 | OpenAI 相容 `https://api.groq.com/openai/v1` | `GROQ_API_KEY` | 主模型、評分 1 |
+| `gemini-` | Google AI Studio 免費方案 | google-genai SDK | `GOOGLE_API_KEY` | 審核 1 |
+| `openrouter/`（模型 ID 以 `:free` 結尾） | OpenRouter 免費模型 | OpenAI 相容 `https://openrouter.ai/api/v1` | `OPENROUTER_API_KEY` | 審核 2、評分 3（兩者共用每日約 50 次，要分天跑） |
+| `ollama/` | 本機 Ollama（CPU 即可） | OpenAI 相容 `http://localhost:11434/v1` | 無 | 評分 2、RQ3（選用） |
 
-- 模型 ID 會變動：開工時到各家主控台的模型清單與 Limits 頁確認實際可用的免費模型與額度，填進 `.env`，**不要寫死在程式裡**。
-- 家族分配建議：主模型 = Google（Gemini）；審核 2 個 = Groq 上的 Meta Llama + Groq 上另一個非 Google、非 Meta 家族的開源模型；評分 3 個 = 上述兩個 + Ollama 本機的另一家族模型（例如 Mistral 或 Phi）。評分模型不可與主模型同家族（所以不用 Gemma）。
-- 免費方案會被限速：每次 API 呼叫前依 `RPM_LIMITS` 節流；遇到 429 先指數退避重試。若錯誤訊息顯示是**每日額度用盡**，`call()` 拋出 `common.llm.QuotaExhausted`，批次腳本收到後停止派新工作、等隔天續跑（主模型可改用 `FALLBACK_MAIN_MODEL`，但同一題三組必須用同一個主模型，換模型時整題重跑並記錄）。
+**模型分配（固定，六個角色分屬六個不同家族）**：
+
+| 角色 | 建議模型 | 家族 | 環境變數 |
+| --- | --- | --- | --- |
+| 主模型（三組共用） | Groq：Qwen3.8 27B（預覽版） | Qwen（阿里） | `MAIN_MODEL` |
+| 審核 1 | Google AI Studio：Gemini 3.5 Flash-Lite | Gemini（Google） | `REVIEWER_MODELS` 第 1 個 |
+| 審核 2 | OpenRouter：NVIDIA Nemotron（`:free`） | Nemotron（NVIDIA） | `REVIEWER_MODELS` 第 2 個 |
+| 評分 1 | Groq：GPT-OSS | GPT-OSS（OpenAI） | `JUDGE_MODELS` 第 1 個 |
+| 評分 2 | Ollama 本機 CPU：Phi-4-mini | Phi（微軟） | `JUDGE_MODELS` 第 2 個 |
+| 評分 3 | OpenRouter：Meta Muse Ember（`:free`） | Muse（Meta） | `JUDGE_MODELS` 第 3 個 |
+
+- **審核模型和評分模型不可重疊**：否則 g3 的 SOP 等於先被評審「改到滿意」再打分，分數會偏高，對 g2 不公平。
+- 模型 ID 會變動：開工時到各家主控台的模型清單與 Limits 頁確認實際可用的免費模型與額度，填進 `.env`，**不要寫死在程式裡**。某模型下架時換**同家族**的其他模型，不要換成會和其他角色撞家族的模型。
+- **Qwen 主模型要關掉思考模式**：Qwen3 預設會先輸出一長段 `<think>` 推理，浪費額度又會弄壞 JSON 與 `### FILE:` 格式。呼叫時關閉思考（Groq 的 reasoning 相關參數，或在 prompt 結尾加 `/no_think`），並在 `call()` 回傳前刪掉任何 `<think>...</think>` 段落。
+- **主模型的每日 token 額度是最大瓶頸**：Groq 免費方案的上限是「每個模型」分開算的，包含每分鐘請求數與每日 token 數。主模型被三組共用、呼叫最多，很可能一天跑不完，要靠可續跑的批次腳本分幾天跑。兩人各自的 Groq key 可輪流使用（同一個模型，不影響實驗條件）。
+- **Ollama 只用 CPU**：只拉評分 2 用的小模型（約 2–5GB），用 Modelfile 設 `PARAMETER num_ctx 8192`，並發數 1；單次呼叫 timeout 設 300 秒。評分總共只有幾十次，晚上掛著跑即可。
+- 評分模型不可與主模型同家族（所以評分不用任何 Qwen 模型）。
+- 家族判斷依模型名稱，不依供應商：`qwen`→Qwen、`gemini`/`gemma`→Google、`nemotron`→NVIDIA、`gpt-oss`→OpenAI、`phi`→Microsoft、`muse`/`llama`→Meta、`mistral`→Mistral、`ernie`→Baidu。
+- 2026-12 實測：Groq 的 `qwen/qwen3-32b`、`llama-3.3-70b-versatile` 與 Google 的 `gemini-2.5-flash`（新用戶）都已停用，故改用上表。主模型是 Groq 預覽版，可能突然下架；下架時整批換成同家族新版本並在報告記錄。
+- 免費方案會被限速：每次 API 呼叫前依 `RPM_LIMITS` 節流；遇到 429 先指數退避重試。若錯誤訊息顯示是**每日額度用盡**，`call()` 拋出 `common.llm.QuotaExhausted`，批次腳本收到後停止派新工作、等隔天續跑（建議不要換主模型，等隔天額度恢復即可；若真的要用 `FALLBACK_MAIN_MODEL`，同一題三組必須用同一個主模型，換模型時整題重跑並記錄）。
 - 快取非常重要：所有重跑都先查 `.cache/`，避免浪費免費額度。
 - 成本指標：實際花費一律為 0。`log.jsonl` 的 `cost_usd` 記錄「若改用付費方案的等價成本」（依 `common/llm.py` 的 `PRICES` 表，填各家官方付費價格），報告中說明這是估算值。
 - Gemini 免費方案的資料可能被 Google 用於改進產品；不要在 prompt 放任何個人或機密資料。
@@ -153,26 +172,40 @@ def run_task(task_dir: str, group: str, out_dir: str, model: str, seed: int) -> 
 
 ### 步驟 A1：環境與 `common/`
 1. 建 `requirements.txt`：`openai google-genai pydantic>=2 python-dotenv pytest pytest-timeout tenacity`（`openai` 套件只用來呼叫 Groq、OpenRouter、Ollama 的 OpenAI 相容端點，不使用 OpenAI 付費 API）
-2. `.env.example`：`GOOGLE_API_KEY= GROQ_API_KEY= OPENROUTER_API_KEY= MAIN_MODEL= FALLBACK_MAIN_MODEL= REVIEWER_MODELS= JUDGE_MODELS= RPM_GEMINI=10 RPM_GROQ=25 RPM_OPENROUTER=15`（RPM 預設值偏保守，依主控台實際額度調整）
+2. `.env.example`（模型 ID 以主控台實際顯示為準；RPM 預設值偏保守，依實際額度調整）：
+   ```
+   GOOGLE_API_KEY=
+   GROQ_API_KEY=
+   OPENROUTER_API_KEY=
+   MAIN_MODEL=groq/qwen/qwen3.8-27b
+   FALLBACK_MAIN_MODEL=
+   REVIEWER_MODELS=gemini-3.5-flash-lite,openrouter/nvidia/nemotron-3-ultra-550b-a55b:free
+   JUDGE_MODELS=groq/openai/gpt-oss-120b,ollama/phi4-mini-8k,openrouter/meta/muse-ember-1.1:free
+   RPM_GEMINI=8
+   RPM_GROQ=20
+   RPM_OPENROUTER=15
+   ```
 3. `common/config.py`：照 2.4，用 python-dotenv 讀環境變數。
 4. `common/llm.py`：
    - 依模型名稱前綴分派供應商（照 2.7 的表：`gemini-` → google-genai；`groq/`、`openrouter/`、`ollama/` → `openai.OpenAI(base_url=..., api_key=...)`，送出前去掉前綴）。
    - 節流：每個供應商一個簡單的 token bucket，依 `RPM_LIMITS` 控制每分鐘請求數（多執行緒、多行程共用時用檔案鎖 `.cache/ratelimit/{provider}.lock`）。
-   - 重試：tenacity 指數退避，最多 5 次；單次 timeout 120 秒；429 等待時間至少 20 秒，若回應帶 `Retry-After` 就照它等。
+   - 重試：tenacity 指數退避，最多 5 次；單次 timeout 雲端 120 秒、`ollama/` 300 秒（CPU 較慢）；429 等待時間至少 20 秒，若回應帶 `Retry-After` 就照它等。
    - 判斷每日額度用盡（錯誤訊息含 `per day`、`RPD`、`daily`、`quota` 等字樣且重試仍失敗）→ 拋出 `QuotaExhausted(provider, model)`；不要無限重試。
    - 價格表 `PRICES = {model: (input_per_1M, output_per_1M)}` 填各模型的**付費方案**官方價格，用來算「等價成本」；`ollama/` 一律 0；未知模型記 0 並 `warnings.warn`。
    - 磁碟快取：key = sha256(model, messages, temperature, seed, json_mode)，存 `.cache/{key}.json`；命中時**不呼叫 API、不扣額度**，仍寫一行 log（`cost_usd` 記原值、`latency_s` 記 0）。
    - Gemini 的 `json_mode` 用 `response_mime_type="application/json"`；OpenAI 相容端點用 `response_format={"type":"json_object"}`，若該模型不支援就改成在 prompt 要求只輸出 JSON 並自行擷取第一個 `{...}`。
+   - Qwen3 主模型：關閉思考模式（見 2.7），回傳前用正規表示式刪掉 `<think>...</think>`。
    - `log_path` 非 None 時 append 一行 JSON（2.3 格式）。
 5. `common/sop_schema.py`：`validate_sop` 至少檢查：
    - pydantic 結構正確；step id 不重複；
    - 每個 input 若不是 `"requirement"`，必須是「更前面某步驟」的 output；
    - `next` 若有，指向的 id 存在；
-   - 至少一個步驟的 output 含 `.py`（非 test_）。
+   - 至少一個步驟的 output 含 `.py`（非 test_）；
+   - 至少一個步驟的 output 含 `test_*.py`（否則修正迴圈沒有測試可跑）。
 6. `common/parse.py`：實作 `parse_files`；若完全找不到 `### FILE:`，退回把第一個 code block 當 `main.py`。
 7. `tests_internal/test_common.py`：parse_files 3 個案例、validate_sop 正確與錯誤各 2 個案例。
 
-**驗收**：`pytest tests_internal -q` 全過；執行 `python -c "from common.llm import call; from common.config import *; print(call(MAIN_MODEL,[{'role':'user','content':'say hi'}], log_path='/tmp/l.jsonl'))"` 有回應且 `/tmp/l.jsonl` 有一行。
+**驗收**：`pytest tests_internal -q` 全過；寫 `scripts/ping_models.py`，對 `MAIN_MODEL`、2 個 `REVIEWER_MODELS`、3 個 `JUDGE_MODELS` 各呼叫一次 `say hi`，六個都有回應、回應中沒有 `<think>`，且 log 檔每個模型各有一行。
 
 ### 步驟 A2：開發用題目
 在 `tasks/_dev/` 建 2 題（照 2.2 格式，可附簡單 acceptance 供自測）：
