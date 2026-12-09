@@ -1,0 +1,20 @@
+﻿# secrets
+.env
+
+# experiment outputs and caches
+runs/
+.cache/
+data_raw/
+
+# python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
