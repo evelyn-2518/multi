@@ -101,7 +101,12 @@ class QuotaExhausted(Exception):
     def __init__(self, provider: str, model: str, message: str = ""):
         self.provider = provider
         self.model = model
+        self.message = message
         super().__init__(f"{provider} 每日額度用盡（model={model}）{': ' + message if message else ''}")
+
+    def __reduce__(self):
+        # 讓例外能在 ProcessPoolExecutor 的子行程與主行程之間傳遞（預設的 pickle 會用錯參數重建）
+        return (type(self), (self.provider, self.model, self.message))
 
 
 class _CallError(Exception):

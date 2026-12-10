@@ -1,0 +1,243 @@
+"""B7 批次腳本：依序跑完所有「題目 × 組別 × seed」組合。
+
+用法：
+    python -m experiments.run_all --dry-run                 # 只列出組合與完成狀態
+    python -m experiments.run_all                           # 全部題目、三組、seed 0
+    python -m experiments.run_all --tasks srdd_a srdd_b --groups g2_human,g3_ai --workers 1
+
+- 題目順序依 tasks/TASKS.md 的表格（沒列在表上的排在後面）；外層是題目、內層是組別，
+  額度中途用完時，已完成的題目三組都齊全。
+- 輸出 runs/{task_id}/{group}/{seed}；已有 meta.json 的組合直接跳過（可中斷續跑），加 --force 才重跑。
+- g1 → baseline.no_sop.run_nosop；g2、g3 → executor.run.run_task。g1 尚未實作時自動略過 g1，之後再跑同一指令即可補上。
+- 收到 QuotaExhausted：停止派新工作、等手上的工作結束後正常結束（exit 0），明天再執行同一指令即可續跑。
+- --max-calls N：本次累計 API 呼叫數（不含快取命中）達到 N 就停止派工，保留額度給評分。
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import re
+import sys
+from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
+from pathlib import Path
+from typing import List, Optional
+
+from common import config
+from common.llm import QuotaExhausted
+
+ROOT = Path(config.ROOT)
+TASKS_DIR = ROOT / "tasks"
+RUNS_DIR = ROOT / "runs"
+ALL_GROUPS = ["g1_nosop", "g2_human", "g3_ai"]
+
+
+# ---------------------------------------------------------------- 組合
+
+def _task_id(task_dir: Path) -> str:
+    try:
+        return json.loads((task_dir / "meta.json").read_text(encoding="utf-8"))["task_id"]
+    except (OSError, ValueError, KeyError):
+        return task_dir.name
+
+
+def _tasks_md_order() -> List[str]:
+    try:
+        text = (TASKS_DIR / "TASKS.md").read_text(encoding="utf-8")
+    except OSError:
+        return []
+    section = text.split("## 備用題目")[0]
+    return re.findall(r"^\|\s*`([^`]+)`", section, flags=re.M)
+
+
+def list_tasks(names: Optional[List[str]] = None) -> List[Path]:
+    """正式題目資料夾（略過 `_` 開頭），依 TASKS.md 順序；names 可給 task_id 或資料夾名稱。"""
+    dirs = [d for d in TASKS_DIR.iterdir() if d.is_dir() and not d.name.startswith("_")
+            and (d / "requirement.md").exists()]
+    order = {tid: i for i, tid in enumerate(_tasks_md_order())}
+    dirs.sort(key=lambda d: (order.get(_task_id(d), len(order)), d.name))
+    if names:
+        wanted = set(names)
+        unknown = wanted - {d.name for d in dirs} - {_task_id(d) for d in dirs}
+        if unknown:
+            raise SystemExit(f"找不到題目：{', '.join(sorted(unknown))}")
+        dirs = [d for d in dirs if d.name in wanted or _task_id(d) in wanted]
+    return dirs
+
+
+def out_dir_for(task_dir: Path, group: str, seed: int) -> Path:
+    return RUNS_DIR / _task_id(task_dir) / group / str(seed)
+
+
+def build_plan(tasks: List[Path], groups: List[str], seeds: List[int]) -> List[dict]:
+    plan = []
+    for t in tasks:
+        for seed in seeds:
+            for g in groups:
+                out = out_dir_for(t, g, seed)
+                plan.append({"task_dir": str(t), "task_id": _task_id(t), "group": g, "seed": seed,
+                             "out_dir": str(out), "done": (out / "meta.json").exists()})
+    return plan
+
+
+def g1_available() -> bool:
+    try:
+        from baseline.no_sop import run_nosop  # noqa: F401
+        return True
+    except ImportError:
+        return False
+
+
+# ---------------------------------------------------------------- 執行
+
+def _init_worker() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+
+
+def run_one(task_dir: str, group: str, seed: int, out_dir: str, model: str) -> dict:
+    if group == "g1_nosop":
+        from baseline.no_sop import run_nosop
+        return run_nosop(task_dir, out_dir, model, seed)
+    from executor.run import run_task
+    return run_task(task_dir, group, out_dir, model, seed)
+
+
+def api_calls(out_dir: str) -> int:
+    """log.jsonl 中實際呼叫 API 的次數（快取命中的 latency_s 為 0，不算）。"""
+    n = 0
+    try:
+        with open(Path(out_dir) / "log.jsonl", encoding="utf-8") as f:
+            for line in f:
+                try:
+                    if float(json.loads(line).get("latency_s") or 0) > 0:
+                        n += 1
+                except ValueError:
+                    continue
+    except OSError:
+        pass
+    return n
+
+
+class _Progress:
+    def __init__(self, total: int):
+        self.total, self.done, self.cost, self.calls = total, 0, 0.0, 0
+        self.status = {}
+
+    def record(self, job: dict, meta: dict) -> None:
+        self.done += 1
+        self.cost += float(meta.get("total_cost") or 0)
+        self.calls += api_calls(job["out_dir"])
+        st = meta.get("status", "?")
+        self.status[st] = self.status.get(st, 0) + 1
+        print(f"[{self.done}/{self.total}] {job['task_id']} {job['group']} seed={job['seed']} → {st}"
+              f"（tokens {meta.get('total_tokens', 0)}，{float(meta.get('total_time') or 0):.0f}s）"
+              f"｜累計 cost ${self.cost:.4f}、API 呼叫 {self.calls}", flush=True)
+
+
+def execute(jobs: List[dict], model: str, workers: int, max_calls: Optional[int]) -> int:
+    prog = _Progress(len(jobs))
+    quota_hit: Optional[str] = None
+    stop_reason: Optional[str] = None
+
+    def should_stop() -> bool:
+        nonlocal stop_reason
+        if quota_hit:
+            stop_reason = "quota"
+        elif max_calls is not None and prog.calls >= max_calls:
+            stop_reason = "max_calls"
+        return stop_reason is not None
+
+    if workers <= 1:
+        for job in jobs:
+            if should_stop():
+                break
+            try:
+                meta = run_one(job["task_dir"], job["group"], job["seed"], job["out_dir"], model)
+            except QuotaExhausted as e:
+                quota_hit = str(e)
+                continue
+            prog.record(job, meta)
+        should_stop()
+    else:
+        pending = list(jobs)
+        with ProcessPoolExecutor(max_workers=workers, initializer=_init_worker) as pool:
+            running = {}
+            while pending or running:
+                while pending and len(running) < workers and not should_stop():
+                    job = pending.pop(0)
+                    fut = pool.submit(run_one, job["task_dir"], job["group"], job["seed"], job["out_dir"], model)
+                    running[fut] = job
+                if not running:
+                    break
+                finished, _ = wait(running, return_when=FIRST_COMPLETED)
+                for fut in finished:
+                    job = running.pop(fut)
+                    try:
+                        prog.record(job, fut.result())
+                    except QuotaExhausted as e:
+                        quota_hit = str(e)
+                    except Exception as e:  # noqa: BLE001  run_task 已自行處理錯誤；這裡只防萬一
+                        print(f"[錯誤] {job['task_id']} {job['group']}：{e!r}", flush=True)
+        should_stop()
+
+    print(f"本次完成 {prog.done}／{len(jobs)} 個組合；狀態 {prog.status}；"
+          f"累計 cost ${prog.cost:.4f}、API 呼叫 {prog.calls}", flush=True)
+    if stop_reason == "quota":
+        print(f"今日額度用盡（{quota_hit}），已完成 {prog.done}／{len(jobs)}，明天再執行同一指令即可續跑。"
+              "（未完成的那一題已刪除半成品，會從頭重跑）", flush=True)
+    elif stop_reason == "max_calls":
+        print(f"已達 --max-calls {max_calls}，停止派工；再執行同一指令即可續跑。", flush=True)
+    return 0
+
+
+# ---------------------------------------------------------------- CLI
+
+def _split(values: List[str]) -> List[str]:
+    return [v for item in values for v in item.split(",") if v]
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    ap = argparse.ArgumentParser(description="跑完所有題目 × 組別 × seed 的組合")
+    ap.add_argument("--tasks", nargs="*", help="task_id 或資料夾名稱（預設全部正式題目）")
+    ap.add_argument("--groups", default=",".join(ALL_GROUPS), help="以逗號分隔，預設 g1_nosop,g2_human,g3_ai")
+    ap.add_argument("--seeds", default="0", help="以逗號分隔，預設 0")
+    ap.add_argument("--workers", type=int, default=2, help="同時執行的組合數（免費方案限速，可降到 1）")
+    ap.add_argument("--model", default=config.MAIN_MODEL)
+    ap.add_argument("--force", action="store_true", help="已有 meta.json 也重跑")
+    ap.add_argument("--dry-run", action="store_true", help="只列出組合與完成狀態")
+    ap.add_argument("--max-calls", type=int, default=None, help="本次 API 呼叫數達到 N 就停止派工")
+    args = ap.parse_args(argv)
+
+    groups = _split([args.groups])
+    bad = [g for g in groups if g not in ALL_GROUPS]
+    if bad:
+        raise SystemExit(f"未知的組別：{bad}（應為 {ALL_GROUPS}）")
+    seeds = [int(s) for s in _split([args.seeds])]
+    tasks = list_tasks(_split(args.tasks) if args.tasks else None)
+
+    skipped_g1 = "g1_nosop" in groups and not g1_available()
+    if skipped_g1:
+        groups = [g for g in groups if g != "g1_nosop"]
+
+    plan = build_plan(tasks, groups, seeds)
+    jobs = [j for j in plan if args.force or not j["done"]]
+
+    print(f"題目 {len(tasks)} 題 × 組別 {groups} × seed {seeds}：共 {len(plan)} 個組合，"
+          f"已完成 {len(plan) - len(jobs) if not args.force else 0}，本次要跑 {len(jobs)}", flush=True)
+    if skipped_g1:
+        print("注意：baseline/no_sop.py（g1）尚未實作，本次略過 g1；實作後再執行同一指令即可補跑 g1。", flush=True)
+    if args.dry_run:
+        for j in plan:
+            mark = "已完成" if j["done"] and not args.force else "待跑"
+            print(f"  [{mark}] {j['task_id']} {j['group']} seed={j['seed']} → {j['out_dir']}")
+        return 0
+    if not jobs:
+        return 0
+    if args.workers <= 1:
+        _init_worker()
+    return execute(jobs, args.model, args.workers, args.max_calls)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

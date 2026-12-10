@@ -396,3 +396,8 @@ def run_task(task_dir: str, group: str, out_dir: str, model: str, seed: int) -> 
     - **兩台條件要一致**：同一個 commit（中途不改程式）、Python 3.9、同一份 `requirements.txt`、`.env` 中的模型設定（`MAIN_MODEL`、`REVIEWER_MODELS`、`JUDGE_MODELS`）與 A 相同，只有金鑰換成 B 自己帳號的。
     - **時間指標直接加總比較**：`analyze.py` 的 `table_rq1.md`／`table_cost.md` 中各組的 `total_time` 以加總（與平均）呈現，不另做機器校正；報告註明「實驗在兩台電腦上執行」。
     - **SOP 評分（B8）由 B 執行**：等全部 run 都推上來、B pull 之後，在 B 的電腦統一評分。B 需要先安裝 Ollama 並建立評分 2 的模型（`ollama pull phi4-mini`，再用 Modelfile 設 `PARAMETER num_ctx 8192` 建成 `phi4-mini-8k`，名稱要和 `.env` 的 `JUDGE_MODELS` 一致），用 `python scripts/ping_models.py` 確認三個評分模型都可用。
+25. **B7 `experiments/run_all.py` 已由 A 端的 Claude 代做**（測試在 `tests_b/test_run_all.py`）：
+    - 題目順序依 `tasks/TASKS.md` 表格；外層題目、內層組別；已有 `meta.json` 跳過，`--force` 重跑；`--dry-run`、`--max-calls`、`--workers`（1 時在同一行程依序執行）照 B7 規格。
+    - **g1 尚未實作時會自動略過 g1**（印出提示），`baseline/no_sop.py` 完成後再執行同一指令即可補跑 g1。
+    - `common.llm.QuotaExhausted` 已修正為可跨行程傳遞（原本在 `ProcessPoolExecutor` 中會因 pickle 失敗而讓批次中斷）。
+    - `results/RUN_PLAN.md` 仍由 B 撰寫。

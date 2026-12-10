@@ -341,3 +341,11 @@ def test_join_continuation_short_partial_line_rewritten_on_new_line():
     assert out.startswith(f"### FILE: main.py\n{fence}python\ndef f(args):\n    try:\n        task_id")
     # 續寫直接接在同一行（沒有換行）時照舊直接接上
     assert j("x = foo(", "1, 2)\n").endswith("x = foo(1, 2)\n")
+
+
+def test_quota_exhausted_is_picklable():
+    import pickle
+    from common.llm import QuotaExhausted
+    e = pickle.loads(pickle.dumps(QuotaExhausted("groq", "m", "x")))
+    assert isinstance(e, QuotaExhausted) and (e.provider, e.model, e.message) == ("groq", "m", "x")
+    assert "groq" in str(e)
