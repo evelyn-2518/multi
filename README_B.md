@@ -14,7 +14,7 @@
 研究問題：RQ1 AI SOP 是否不輸人工 SOP；RQ2 SOP 品質與程式品質的相關；RQ3（延伸）本地模型能否取代雲端。
 
 **你的終點**：
-1. `tasks/` 內 10–12 題取自 SRDD、含獨立驗收測試的題目；
+1. `tasks/` 內 8 題取自 SRDD、含獨立驗收測試的題目；
 2. `python -m experiments.run_all` 跑完全部實驗；
 3. `python -m eval.collect` 與 `python -m eval.sop_judge` 產出 `results/results.csv`；
 4. `python -m experiments.analyze` 產出所有表格與圖。
@@ -86,8 +86,8 @@ MAIN_MODEL: str            # 三組共用的主模型，環境變數 MAIN_MODEL�
 REVIEWER_MODELS: list[str] # 審核用，2 個，與主模型不同家族；環境變數 REVIEWER_MODELS（逗號分隔）
 JUDGE_MODELS: list[str]    # 評分用，3 個，不含主模型家族，且不可與 REVIEWER_MODELS 重疊；環境變數 JUDGE_MODELS
 FALLBACK_MAIN_MODEL: str | None  # 建議留空（換主模型等於換實驗條件）；環境變數，可空
-MAX_ITER = 3
-REVIEW_ROUNDS = 2
+MAX_ITER = 2        # 縮小規模（方案 C）：原為 3；g1、g2、g3 共用，修正機會相同
+REVIEW_ROUNDS = 1   # 縮小規模（方案 C）：原為 2；只影響 g3
 RPM_LIMITS: dict[str, int] # 各供應商每分鐘請求上限（自行節流用），環境變數 RPM_GEMINI/RPM_GROQ/RPM_OPENROUTER
 
 # common/llm.py
@@ -174,7 +174,7 @@ def run_task(task_dir: str, group: str, out_dir: str, model: str, seed: int) -> 
 
 ## 3. 實作步驟
 
-### 步驟 B1：從 SRDD 挑題（目標 10–12 題）
+### 步驟 B1：從 SRDD 挑題（目標 8 題）
 本研究的題目**只用 SRDD**（ChatDev 的 Software Requirement Description Dataset）。
 
 1. 取得資料（資料檔不在 main 分支，在 `chatdev1.0` 分支）：
@@ -196,10 +196,10 @@ def run_task(task_dir: str, group: str, out_dir: str, model: str, seed: int) -> 
    - 排除描述含 `3D`、`multiplayer`、`online`、`camera`、`video`、`real-time graphics`、`AR`、`VR` 等關鍵字的題目；
    - 優先類別：`Board_Game`、`Puzzle_Game`、`Strategy_Game`（遊戲規則）、`Tools_Utilities`、`Notebook`、`Schedule`、`Office`（工具）、`Budgeting`、`Finance`、`Data`、`Science`、`Language`（資料處理）；
    - 每個優先類別隨機抽 5 題（固定 `random.seed(42)`），輸出 Name、Category、Description。
-3. 人工從候選清單挑 10–12 題，條件（全部符合才收）：
+3. 人工從候選清單挑 8 題，條件（全部符合才收）：
    - 核心功能可用 Python 標準函式庫完成，且可以用函式呼叫測試（遊戲只測規則，例如勝負判定、合法步、計分）；
    - 預估 1–3 個檔案能完成；
-   - 類型配比：遊戲規則 3–4 題、工具 4 題、資料處理 3–4 題；
+   - 類型配比：遊戲規則 2–3 題、工具 3 題、資料處理 2–3 題（合計 8 題）；
    - **刻意混合規模**：有的很單純（單一計算），有的需要資料儲存或多個模組，才看得出 AI SOP 依專案調整流程。
 4. task_id 用 `srdd_{category小寫}_{name小寫}`，例如 `srdd_board_game_tic_tac_toe`。
 5. 產出 `tasks/TASKS.md`：表格列出 task_id、SRDD Name、Category、類型（game/tool/data）、一句話描述、挑選理由；並記錄候選清單產生方式（篩選規則與隨機種子），報告會引用。
@@ -265,7 +265,7 @@ def run_task(task_dir: str, group: str, out_dir: str, model: str, seed: int) -> 
 **驗收**：`pytest tests_b -q` 全過。
 
 ### 步驟 B7：批次腳本 `experiments/run_all.py`
-- 參數：`--tasks`（預設全部，排除所有 `_` 開頭的資料夾，如 `_dev`、`_srdd`）、`--groups g1_nosop,g2_human,g3_ai`、`--seeds 0,1`、`--workers 2`（免費方案限速，預設 2，可降到 1）、`--model`（預設 `config.MAIN_MODEL`）。
+- 參數：`--tasks`（預設全部，排除所有 `_` 開頭的資料夾，如 `_dev`、`_srdd`）、`--groups g1_nosop,g2_human,g3_ai`、`--seeds 0`（方案 C：正式實驗只跑 seed 0；時間有剩才對部分題目補 seed 1）、`--workers 2`（免費方案限速，預設 2，可降到 1）、`--model`（預設 `config.MAIN_MODEL`）。
 - 對每個組合：`out_dir = runs/{task_id}/{group}/{seed}`；**已有 `meta.json` 就跳過**（可中斷續跑；加 `--force` 才重跑）。
 - 執行順序：以「題目」為外層、組別為內層（同一題的 g1、g2、g3 連續跑），這樣額度中途用完時，已完成的題目三組都齊全，可以先分析。
 - g1 → `baseline.no_sop.run_nosop`；g2、g3 → `executor.run.run_task`（A 提供；尚未存在時，用 `fixtures/` 的假函式讓腳本可先測）。
@@ -319,7 +319,7 @@ def run_task(task_dir: str, group: str, out_dir: str, model: str, seed: int) -> 
 ---
 
 ## 4. 完成定義
-- [ ] `tasks/TASKS.md` 列出 10–12 題 SRDD 題目與挑選方式
+- [ ] `tasks/TASKS.md` 列出 8 題 SRDD 題目與挑選方式
 - [ ] `python -m eval.check_tasks`：所有題目參考解答全綠
 - [ ] `baseline/human_sop.json` 通過 `validate_sop`
 - [ ] `pytest tests_b -q` 全過
@@ -356,12 +356,16 @@ def run_task(task_dir: str, group: str, out_dir: str, model: str, seed: int) -> 
     - 任何例外都寫成 `meta.json`（`status="failed"`，`error` 為 `repr(e)`），超過 45 分鐘為 `status="timeout"`；`run_task` 不會往外拋例外，**只有 `common.llm.QuotaExhausted` 例外**：它會刪掉該 run 的資料夾（不會留下 `meta.json`）再重新拋出，B7 收到後停止派工，隔天續跑時這一題會因為沒有 `meta.json` 而重做。
     - 每次執行會先清掉 run 資料夾中由 A 產生的舊檔案再重跑。
     - `reviews.json` 中 `approve` 一律為 bool；審核模型輸出無法解析時記為 `approve: true` 並在 `issues` 放 `"[審核輸出無法解析為 JSON，本輪視為棄權]"`，分析審核通過率時請排除這種紀錄。
-    - g3 的審核會用到 OpenRouter（審核 2），每天約 50 次的額度與評分 3 共用：一個 g3 run 約用 1–2 次（每輪 1 次，最多 2 輪）。
+    - g3 的審核會用到 OpenRouter（審核 2），每天約 50 次的額度與評分 3 共用：一個 g3 run 約用 1 次（`REVIEW_ROUNDS=1`）。
 12. **主模型每日 token 上限（2026-12 實測 Groq `qwen/qwen3.8-27b`）：每天 200000 tokens（TPD，輸入加輸出）**。實測一個 dev_todo 的 g3 run 約用 57000 tokens（含 SOP 生成、審核後重產、各角色與修正迴圈），**一天大約只能跑 3 個 run**；g2 和 g1 用量較少，但同樣共用這個上限。
     - 額度用完時 Groq 回 429 並註明 `tokens per day (TPD)`，`common.llm.call()` 會判定為 `QuotaExhausted`，不會空轉重試；`run_task` 會刪掉半成品並重新拋出（見第 11 點）。B7 收到後請停止派工，隔天再續跑。
     - **排程影響**：正式實驗的 run 數是「題數 × 3 組 × 種子數」，用這個主模型會需要好幾天。B7 規劃時請依每天約 3–4 個 g3 run 估算，或與 A 討論改用其他主模型或縮小規模。
     - 每個 run 的用量可看 `meta.json` 的 `total_tokens`。
 13. **修正迴圈改為「測試員先修測試、工程師再修程式」（g2、g3 都適用）**：自寫測試失敗時，每一輪先讓產出該測試檔的測試員檢查自己的測試，只修正測試本身的錯誤（例如期望值違反介面規格、錯誤的路徑或工作目錄假設）；修正後若全部通過就結束這一輪，否則再把錯誤交給 `on_test_fail` 指向的角色修程式。
     - 防作弊：測試員的修正只在「有改動、語法正確、`def test_` 數量沒有減少」時才採用，不能刪測試或改程式檔。
-    - `meta.json` 的 `iterations` 以「輪」計，每個測試步驟最多 3 輪，格式不變；log 中測試員的修正呼叫 step 名稱為 `step{id}_testfix`。
+    - `meta.json` 的 `iterations` 以「輪」計，每個測試步驟最多 `MAX_ITER`（目前 2）輪，格式不變；log 中測試員的修正呼叫 step 名稱為 `step{id}_testfix`。
     - 每輪多一次主模型呼叫（測試都正確時只回一行 `TESTS_OK`，輸出很短），會略增 token 用量。正式的驗收測試（`acceptance/`）仍是主要指標，不受影響。
+14. **實驗規模縮小為「方案 C」（因第 12 點的主模型每日 token 上限）**：
+    - **8 題 × 3 組 × seed 0**（原為 10–12 題 × seed 0、1）。B1 改挑 8 題（遊戲 2–3、工具 3、資料 2–3，仍要混合規模）；B7 的 `--seeds` 預設改為 `0`。8 題仍足以做 Wilcoxon signed-rank（6 題以上才可能 p<0.05），報告以「趨勢」表述並註明規模受免費額度限制。
+    - `config.MAX_ITER` 由 3 改為 **2**、`config.REVIEW_ROUNDS` 由 2 改為 **1**（第 2 節已同步）。g1 的修正迴圈請直接讀 `config.MAX_ITER`，不要寫死 3，三組修正機會才會一致。
+    - 預估總用量約 72 萬 tokens，主模型約 **4 天**跑完（不含 A9 試跑與修 bug 重跑，建議多留 1 天）；時間有剩再對 3–4 題補跑 seed 1 觀察變異。

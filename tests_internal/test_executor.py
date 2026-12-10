@@ -106,6 +106,7 @@ def _fake_role(good_after):
 
 @pytest.mark.parametrize("good_after,expected_iter,expected_pass", [(0, 0, 1), (2, 2, 1), (99, 3, 0)])
 def test_execute_sop_fix_loop(tmp_path, monkeypatch, good_after, expected_iter, expected_pass):
+    monkeypatch.setattr(sop_runner, "MAX_ITER", 3)
     fake, state = _fake_role(good_after)
     monkeypatch.setattr(sop_runner.role_agent, "run_role", fake)
     reviews = []
@@ -157,6 +158,7 @@ def test_tester_fixes_own_test(tmp_path, monkeypatch):
 
 
 def test_tester_cannot_delete_tests(tmp_path, monkeypatch):
+    monkeypatch.setattr(sop_runner, "MAX_ITER", 3)
     fake, state = _fake_bad_tester(None)
     monkeypatch.setattr(sop_runner.role_agent, "run_role", fake)
     monkeypatch.setattr(sop_runner.role_agent, "review_tests",
@@ -190,3 +192,8 @@ def test_review_tests_parsing(monkeypatch):
     assert role_agent.review_tests(*args) == {"test_main.py": TEST_FILE}
     replies.append(f"{FENCE}python\n{TEST_FILE}{FENCE}\n")                              # 沒寫標頭
     assert role_agent.review_tests(*args) == {"test_main.py": TEST_FILE}
+
+
+def test_scale_c_config():
+    from common import config
+    assert config.MAX_ITER == 2 and config.REVIEW_ROUNDS == 1   # 方案 C

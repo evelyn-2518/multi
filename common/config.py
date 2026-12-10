@@ -32,8 +32,8 @@ MAIN_MODEL: str = _str("MAIN_MODEL")
 REVIEWER_MODELS: List[str] = _list("REVIEWER_MODELS")
 JUDGE_MODELS: List[str] = _list("JUDGE_MODELS")
 FALLBACK_MAIN_MODEL: Optional[str] = _str("FALLBACK_MAIN_MODEL") or None
-MAX_ITER = 3
-REVIEW_ROUNDS = 2
+MAX_ITER = 2        # 縮小規模（方案 C）：原為 3；g1、g2、g3 共用，修正機會相同
+REVIEW_ROUNDS = 1   # 縮小規模（方案 C）：原為 2；只影響 g3
 RPM_LIMITS: Dict[str, int] = {
     "gemini": _int("RPM_GEMINI", 10),
     "groq": _int("RPM_GROQ", 25),

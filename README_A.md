@@ -82,8 +82,8 @@ MAIN_MODEL: str            # 三組共用的主模型，環境變數 MAIN_MODEL�
 REVIEWER_MODELS: list[str] # 審核用，2 個，與主模型不同家族；環境變數 REVIEWER_MODELS（逗號分隔）
 JUDGE_MODELS: list[str]    # 評分用，3 個，不含主模型家族，且不可與 REVIEWER_MODELS 重疊；環境變數 JUDGE_MODELS
 FALLBACK_MAIN_MODEL: str | None  # 建議留空（換主模型等於換實驗條件）；環境變數，可空
-MAX_ITER = 3
-REVIEW_ROUNDS = 2
+MAX_ITER = 2        # 縮小規模（方案 C）：原為 3；g1、g2、g3 共用，修正機會相同
+REVIEW_ROUNDS = 1   # 縮小規模（方案 C）：原為 2；只影響 g3
 RPM_LIMITS: dict[str, int] # 各供應商每分鐘請求上限（自行節流用），環境變數 RPM_GEMINI/RPM_GROQ/RPM_OPENROUTER
 
 # common/llm.py
@@ -259,6 +259,7 @@ def run_task(task_dir: str, group: str, out_dir: str, model: str, seed: int) -> 
 ### 步驟 A9（整合當天）
 - 把 `run_task` 推上 main，告知 B。
 - 與 B 用 2 題正式題目 × 3 組 × seed 0 試跑；修格式問題。
+- 正式實驗規模（方案 C，因主模型每日 token 上限而縮小）：8 題 × 3 組 × seed 0，`MAX_ITER=2`、`REVIEW_ROUNDS=1`。
 - 全部實驗期間處理 `status=failed` 中屬於程式 bug 的部分（修完只重跑那些組合）。
 
 ### 步驟 A10（第 3 天）

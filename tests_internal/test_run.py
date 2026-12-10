@@ -56,6 +56,7 @@ def test_review_uses_temperature_0_json_mode_and_hides_analysis(monkeypatch):
 
 
 def test_refine_until_approved(monkeypatch):
+    monkeypatch.setattr(sop_reviewer, "REVIEW_ROUNDS", 2)
     reviews = iter([
         [{"reviewer_model": "a", "approve": False, "issues": ["加入資料儲存設計師"]},
          {"reviewer_model": "b", "approve": True, "issues": []}],
@@ -80,6 +81,7 @@ def test_refine_until_approved(monkeypatch):
 
 
 def test_refine_stops_after_review_rounds(monkeypatch):
+    monkeypatch.setattr(sop_reviewer, "REVIEW_ROUNDS", 2)
     monkeypatch.setattr(sop_reviewer, "review_sop",
                         lambda *a, **k: [{"reviewer_model": "a", "approve": False, "issues": ["x"]}])
     calls = []
