@@ -389,3 +389,10 @@ def run_task(task_dir: str, group: str, out_dir: str, model: str, seed: int) -> 
     - `baseline/human_sop.json` 依 B3 的五步流程（仿 MetaGPT），`validate_sop` 回傳空 list；正式題目的 g2 會讀這份。
     - 請 B 讀過需求、介面規格與人工 SOP，確認沒有提示角色或流程；有要改的直接改並重跑 `check_tasks`。報告請註明「題目與驗收測試由 Claude 撰寫、B 審核」。
     - B 接下來要做的：B4 g1（`baseline/no_sop.py`）、B7 `experiments/run_all.py`（先試跑 2 題寫 `results/RUN_PLAN.md`）、B5／B6／B8 評分與彙整、B9 分析。
+24. **正式實驗分兩台電腦跑（A 先跑，B 接續）**：
+    - **分法：以題目為單位**，同一題的 g1、g2、g3 一定在同一台跑完（`run_all` 本來就是題目外層、組別內層）。A 先在自己電腦跑 `run_all`，額度用完停下後，A 會把已完成的 `runs/srdd_*` **commit 並推上 GitHub**（`.gitignore` 已改成正式題目的 `runs/srdd_*` 要進 git；`runs/dev_*`、`runs/_preview/`、`.cache/` 仍不進 git）。
+    - **B 每次開跑前一定要先 `git pull`，確認 GitHub 上已有哪些 A 跑完的 run**，再執行同一個 `run_all` 指令；已有 `meta.json` 的組合會自動跳過，不要加 `--force`。A 正在跑時 B 不要同時跑，避免同一題兩邊都跑。B 跑完（或額度用完）也照樣 commit `runs/srdd_*` 並推上去，A 下次跑前同樣先 pull。
+    - 額度用完時 `run_task` 會刪掉該題半成品資料夾，所以推上去的都是完整的 run；同一題若只完成部分組別，下一台會從缺的組別接著跑，請在 `RUN_PLAN.md` 記錄哪些題目在哪台跑。
+    - **兩台條件要一致**：同一個 commit（中途不改程式）、Python 3.9、同一份 `requirements.txt`、`.env` 中的模型設定（`MAIN_MODEL`、`REVIEWER_MODELS`、`JUDGE_MODELS`）與 A 相同，只有金鑰換成 B 自己帳號的。
+    - **時間指標直接加總比較**：`analyze.py` 的 `table_rq1.md`／`table_cost.md` 中各組的 `total_time` 以加總（與平均）呈現，不另做機器校正；報告註明「實驗在兩台電腦上執行」。
+    - **SOP 評分（B8）由 B 執行**：等全部 run 都推上來、B pull 之後，在 B 的電腦統一評分。B 需要先安裝 Ollama 並建立評分 2 的模型（`ollama pull phi4-mini`，再用 Modelfile 設 `PARAMETER num_ctx 8192` 建成 `phi4-mini-8k`，名稱要和 `.env` 的 `JUDGE_MODELS` 一致），用 `python scripts/ping_models.py` 確認三個評分模型都可用。

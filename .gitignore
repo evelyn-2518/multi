@@ -1,8 +1,10 @@
-﻿# secrets
+# secrets
 .env
 
 # experiment outputs and caches
-runs/
+# 正式題目的結果（runs/srdd_*）要推上 GitHub 讓兩台電腦接續跑；開發題與預覽不推
+runs/*
+!runs/srdd_*/
 .cache/
 data_raw/
 
