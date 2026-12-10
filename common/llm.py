@@ -507,11 +507,25 @@ def _first_lines(text: str, n: int = 2) -> List[str]:
     return out if len(out) == n else []
 
 
+_FILE_START_RE = re.compile(r"^(import\s|from\s\S+\s+import\s|#!|\"\"\"|\'\'\'|# -\*-|#{1,3}\s)")
+
+
+def _is_rewrite(body: str, piece: str, restarted: bool) -> bool:
+    """續寫是否把目前這個檔案從頭重寫。"""
+    b, p = _first_lines(body, 1), _first_lines(piece, 1)
+    if not b or b != p or len(body.strip()) < 40:
+        return False
+    if restarted and _first_lines(body) == _first_lines(piece) != []:
+        return True
+    return bool(_FILE_START_RE.match(p[0]))
+
+
 def _join_continuation(sofar: str, piece: str) -> str:
     """接上續寫內容。模型續寫時常會：重新輸出 `### FILE:` 標頭與 ```lang 開頭、或重寫前文最後幾行（含被截斷的半行）。
 
     1. 前文停在未收尾的 code block 時，去掉續寫開頭的檔案標頭與「非收尾」的 fence 行；
-       若續寫是把這個檔案「從頭重寫」（開頭兩行非空白內容與檔案開頭相同），就以續寫取代這個檔案目前的內容；
+       若續寫是把這個檔案「從頭重寫」，就以續寫取代這個檔案目前的內容。判斷方式：開頭兩行非空白內容與檔案開頭相同，
+       或第一行相同且是典型的檔案開頭（import／from／#!／docstring／Markdown 標題），模型重寫時後面幾行常會略有不同；
     2. 去掉續寫開頭與前文結尾重疊的行（最後一行可能只寫了一半，用前綴比對）。
     """
     open_fence = sum(1 for ln in sofar.split("\n") if ln.strip().startswith("```")) % 2 == 1
@@ -522,9 +536,9 @@ def _join_continuation(sofar: str, piece: str) -> str:
                          or (lines[0].strip().startswith("```") and lines[0].strip() != "```")):
             restarted = restarted or bool(lines[0].strip())
             lines.pop(0)
-    if open_fence and restarted:
+    if open_fence:
         body_start = _open_block_start(sofar)
-        if _first_lines(sofar[body_start:]) == _first_lines("\n".join(lines)) != []:
+        if _is_rewrite(sofar[body_start:], "\n".join(lines), restarted):
             return sofar[:body_start] + "\n".join(lines)
     ends_nl = sofar.endswith("\n")
     head = sofar.split("\n")

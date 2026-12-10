@@ -291,3 +291,20 @@ def test_wait_values():
     assert llm._wait(rs(E("429", status=429, retry_after=250))) == 250
     assert llm._wait(rs(E("429", status=429, retry_after=3))) == llm.MIN_429_WAIT_S
     assert llm._wait(rs(E("503", retry_after=9999))) == llm.MAX_WAIT_S
+
+
+def test_join_continuation_rewrite_with_changed_imports():
+    from common.llm import _join_continuation as j
+    fence = "```"
+    sofar = (f"### FILE: test_main.py\n{fence}python\nimport sys\nimport json\nimport main\n\n"
+             "def test_a():\n    assert main.f() == 1\n\ndef test_b():\n    assert")
+    # 實際遇到：重新輸出標頭後從頭重寫，但 import 略有不同（json → os）
+    piece = (f"### FILE: test_main.py\n{fence}python\nimport sys\nimport os\nimport main\n\n"
+             f"def test_a():\n    assert main.f() == 1\n{fence}\n")
+    out = j(sofar, piece)
+    assert out.count("import sys") == 1 and "import os" in out and "import json" not in out
+    assert out.count("def test_a") == 1
+    # 沒有重寫：續寫接在函式中間，不可誤判
+    assert j(sofar, " main.g() == 2\n" + fence + "\n").endswith("assert main.g() == 2\n" + fence + "\n")
+    # 續寫剛好以不同的 import 開頭也不算重寫
+    assert "import json" in j(sofar + "\n", "import os\n" + fence + "\n")
