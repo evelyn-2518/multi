@@ -40,6 +40,16 @@ def _task_id(task_dir: Path) -> str:
         return task_dir.name
 
 
+def _is_dev_task(task_dir: Path) -> bool:
+    """開發用題目（tasks/_dev/ 底下，或 meta.json 的 source 為 "dev"）。"""
+    if any(part == "_dev" for part in task_dir.resolve().parts):
+        return True
+    try:
+        return json.loads((task_dir / "meta.json").read_text(encoding="utf-8")).get("source") == "dev"
+    except Exception:
+        return False
+
+
 def _read_requirement(task_dir: Path) -> str:
     return (task_dir / "requirement.md").read_text(encoding="utf-8")
 
@@ -78,8 +88,18 @@ def _remove_partial_run(out: Path, task_dir: Path) -> None:
     shutil.rmtree(out_r, ignore_errors=True)
 
 
-def load_human_sop(project: str) -> dict:
-    path = HUMAN_SOP if HUMAN_SOP.exists() else FALLBACK_HUMAN_SOP
+def load_human_sop(project: str, allow_fallback: bool = True) -> dict:
+    """g2 的人工 SOP：baseline/human_sop.json（B3）。
+
+    備用版 executor/fallback_human_sop.json 只給開發用題目（allow_fallback=True）使用；
+    正式題目找不到 B 的版本就報錯（該 run 記為 failed），避免備用版混進實驗資料。
+    """
+    if HUMAN_SOP.exists():
+        path = HUMAN_SOP
+    elif allow_fallback:
+        path = FALLBACK_HUMAN_SOP
+    else:
+        raise FileNotFoundError(f"找不到人工 SOP {HUMAN_SOP}（B3）；正式題目不使用備用版")
     sop = json.loads(path.read_text(encoding="utf-8"))
     sop["project"] = str(sop.get("project", "{{PROJECT}}")).replace("{{PROJECT}}", project)
     errors = validate_sop(sop)
@@ -119,7 +139,7 @@ def _run_g3(task_dir: Path, out: Path, requirement: str, model: str, seed: int, 
 
 
 def _run_g2(task_dir: Path, out: Path, requirement: str, model: str, seed: int, log: str) -> dict:
-    sop = load_human_sop(_project_name(requirement, _task_id(task_dir)))
+    sop = load_human_sop(_project_name(requirement, _task_id(task_dir)), allow_fallback=_is_dev_task(task_dir))
     _write_sop(out, sop)
     return execute_sop(sop, requirement, out, model, seed, log)
 

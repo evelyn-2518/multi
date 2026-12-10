@@ -352,7 +352,7 @@ def run_task(task_dir: str, group: str, out_dir: str, model: str, seed: int) -> 
     - 413「Request too large」等 60 秒重試一次，仍失敗才拋錯。
     - **對 B4（g1 一次呼叫寫完程式與測試）的影響**：輸出通常超過 900 tokens，會自動接續，不需另外處理；但 prompt 要精簡，單次輸入請控制在約 5000 tokens 以內。實測一個 dev_todo 的 g3 run 約 8 分鐘，B7 的 `--workers` 建議用 1（主模型限制是以「模型」計，不因多行程而增加）。
 11. **`run_task` 的行為（B7 批次腳本請依此處理）**：
-    - `baseline/human_sop.json` 不存在時，g2 會改用 `executor/fallback_human_sop.json`（內容即 B3 的五步流程）。B3 完成並推上 main 後就會自動改用 B 的版本；`"{{PROJECT}}"` 會替換成 `requirement.md` 第一個 `# 標題`（沒有就用 task_id）。人工 SOP 未通過 `validate_sop` 時該 run 記為 `status="failed"`。
+    - `baseline/human_sop.json` 不存在時，只有開發用題目的 g2 會改用 `executor/fallback_human_sop.json`（內容即 B3 的五步流程），正式題目會記為 failed（見第 18 點）。B3 完成並推上 main 後就會自動改用 B 的版本；`"{{PROJECT}}"` 會替換成 `requirement.md` 第一個 `# 標題`（沒有就用 task_id）。人工 SOP 未通過 `validate_sop` 時該 run 記為 `status="failed"`。
     - 任何例外都寫成 `meta.json`（`status="failed"`，`error` 為 `repr(e)`），超過 45 分鐘為 `status="timeout"`；`run_task` 不會往外拋例外，**只有 `common.llm.QuotaExhausted` 例外**：它會刪掉該 run 的資料夾（不會留下 `meta.json`）再重新拋出，B7 收到後停止派工，隔天續跑時這一題會因為沒有 `meta.json` 而重做。
     - 每次執行會先清掉 run 資料夾中由 A 產生的舊檔案再重跑。
     - `reviews.json` 中 `approve` 一律為 bool；審核模型輸出無法解析時記為 `approve: true` 並在 `issues` 放 `"[審核輸出無法解析為 JSON，本輪視為棄權]"`，分析審核通過率時請排除這種紀錄。
@@ -371,3 +371,14 @@ def run_task(task_dir: str, group: str, out_dir: str, model: str, seed: int) -> 
     - 預估總用量約 72 萬 tokens，主模型約 **4 天**跑完（不含 A9 試跑與修 bug 重跑，建議多留 1 天）；時間有剩再對 3–4 題補跑 seed 1 觀察變異。
 15. **備用金鑰（`common.llm.call()` 自動處理，B 不必改程式）**：`.env` 可在 `GROQ_API_KEY` 之外再設 `GROQ_API_KEY2`（或 `GROQ_API_KEY_2`，最多到 9；`OPENROUTER_API_KEY2` 同理）。某把金鑰的某個模型回報每日／額度用盡時，會改用下一把重試，並記錄在 `.cache/ratelimit/*.exhausted`，1 小時內同一模型不再先試那把；**全部金鑰都用盡才丟 `QuotaExhausted`**，B7 的處理方式不變。額度是以「模型」計，評分用的 `groq/openai/gpt-oss-120b` 不會因主模型用盡而跳過第一把。注意：Groq 的額度以 organization 計，同一帳號下的兩把金鑰共用額度，換了也沒有幫助。
 16. **輸出接續的修正**：模型被截斷後若把整個檔案「從頭重寫」，`call()` 現在會以重寫的版本取代，不會再把同一個檔案重複貼兩三次（實測曾發生，導致測試檔內同名函式重複）。B4 的 g1 若一次輸出很長，同樣受惠。
+17. **g1 的修正迴圈也要能修自己的測試（公平性，B4 必做）**：g2、g3 的修正迴圈是「測試員先修自己的測試，仍失敗才修程式」（第 13 點）。g1 若只能修程式，三組修正機會就不同，報告會被質疑。請在 g1 的每一輪修正中也允許主模型修正自己寫的測試，並套用相同的防作弊規則：只收「有改動、語法正確、不重複的 `def test_` 名稱數沒有減少」的測試檔，且修正後 pytest 收集到的測試數若變少就還原。可直接 `from executor.sop_runner import accept_test_fixes, count_test_functions` 共用 A 的判斷。每個測試步驟最多 `config.MAX_ITER` 輪、`iterations` 以輪計，與 g2、g3 相同。
+18. **正式題目的 g2 一定要用 B 的 `baseline/human_sop.json`**：`run_task` 只對 `tasks/_dev/` 或 `source: "dev"` 的題目允許備用版 `executor/fallback_human_sop.json`；正式題目找不到 B 的版本時，該 run 記為 `status="failed"`（`error` 會寫明缺 human_sop）。**B7 正式開跑前請確認 B3 已推上 main**，否則所有 g2 都會失敗。
+19. **等價成本（`total_cost`）已可用於報告**：`common/llm.py` 的 `PRICES` 已補齊實驗用 6 個模型的付費標準價格（查詢日期 `PRICE_DATE = 2026-12-10`，每個模型旁附來源網址；單位：美元／每 1M input、output tokens）：主模型 Qwen3.8 27B $0.80／$4.00、GPT-OSS 120B $0.33／$0.71、Gemini 3.5 Flash-Lite $0.30／$2.50、Nemotron 3 Ultra $0.25／$2.00（OpenRouter 最低價供應商）、Muse Ember 1.1 $0.07／$0.35（Meta 公布價，來源為新聞報導）、Ollama 本機 0。報告引用時請附上查詢日期，並註明「實際花費為 0，此為若改用付費方案的等價成本」。之前跑過的 run（`total_cost` 為 0）用 `python scripts/recompute_costs.py` 依目前價格重算即可，不必重跑；之後價格表若再更新也一樣。B 的 g1 若自行計算成本，請直接用 `common.llm._cost(model, tokens_in, tokens_out)`，不要另寫價格表。
+20. **報告方法章節需要寫清楚的設計（這些是正式設計，不是暫時方案）**：
+    - 實驗規模方案 C（第 14 點）與縮小原因（主模型免費額度，第 12 點）；
+    - 修正迴圈：三組都是「先修測試、再修程式」，每個測試步驟最多 `MAX_ITER=2` 輪，防作弊規則同第 13、17 點；
+    - g3 的多模型審核 `REVIEW_ROUNDS=1`；審核模型輸出無法解析時記為「棄權」（`approve: true` 並附固定說明，第 11 點），計算審核通過率時要排除；
+    - `scripts/case_study.py`、`scripts/sop_stats.py` 比較流程時，會先把角色名稱歸類（例如「產品經理」「需求分析師」都算需求分析），規則在 `common/roles.py`；引用「省略／新增的步驟」時請附上歸類規則；
+    - 主模型額度用完時會換用備用金鑰（第 15 點），模型不變，不影響結果。
+21. **不能當成報告資料的**：`tasks/_dev/` 兩題（dev_todo、dev_calc）是 A 的開發測試題，不是 SRDD 題目；`runs/dev_*`、`runs/_preview/` 只能當系統示範，不可放進統計（`eval/collect.py` 請照既有規則略過）。
+

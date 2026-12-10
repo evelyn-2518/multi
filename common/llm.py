@@ -61,26 +61,24 @@ MAX_EXTRA_KEYS = 8
 KEY_COOLDOWN_S = 3600
 
 # 「若改用付費方案的等價成本」用的價格表：(input 每 1M tokens 美元, output 每 1M tokens 美元)。
-# 實際花費一律為 0；這裡填各家官方「付費方案」價格，開工時請依官方價格頁核對並補上 .env 實際使用的模型。
+# 實際花費一律為 0（全部用免費方案）；這裡是各模型「付費方案」的標準價格（非批次、非快取），只用來算等價成本。
 # openrouter/<id>:free 會改查同名的非 free 版本；ollama/ 一律 0；查不到的模型記 0 並警告。
+# 價格查詢日期：2026-12-10。更新價格後可用 scripts/recompute_costs.py 重算既有 run 的成本，不必重跑。
+PRICE_DATE = "2026-12-10"
 PRICES: Dict[str, Tuple[float, float]] = {
-    # Google AI Studio 付費方案（≤200k context）
-    "gemini-3-pro-preview": (2.00, 12.00),
-    "gemini-3-flash-preview": (0.50, 3.00),
-    "gemini-2.5-pro": (1.25, 10.00),
-    "gemini-2.5-flash": (0.30, 2.50),
-    "gemini-2.5-flash-lite": (0.10, 0.40),
-    "gemini-2.0-flash": (0.10, 0.40),
-    "gemini-2.0-flash-lite": (0.075, 0.30),
-    # Groq 付費方案（Developer tier）
-    "groq/llama-3.3-70b-versatile": (0.59, 0.79),
-    "groq/llama-3.1-8b-instant": (0.05, 0.08),
-    "groq/meta-llama/llama-4-scout-17b-16e-instruct": (0.11, 0.34),
-    "groq/meta-llama/llama-4-maverick-17b-128e-instruct": (0.20, 0.60),
-    "groq/qwen/qwen3-32b": (0.29, 0.59),
-    "groq/moonshotai/kimi-k2-instruct": (1.00, 3.00),
-    "groq/openai/gpt-oss-120b": (0.15, 0.75),
-    "groq/openai/gpt-oss-20b": (0.10, 0.50),
+    # 主模型。Groq 官方模型表（Preview Models）：https://console.groq.com/docs/models
+    "groq/qwen/qwen3.8-27b": (0.80, 4.00),
+    # 評分 1。Groq 官方模型表（Production Models）：https://console.groq.com/docs/models
+    "groq/openai/gpt-oss-120b": (0.33, 0.71),
+    # 審核 1。Google 官方價格頁（Paid tier, Standard）：https://ai.google.dev/gemini-api/docs/pricing
+    "gemini-3.5-flash-lite": (0.30, 2.50),
+    # 審核 2。OpenRouter 模型頁列出多家供應商，取最低價供應商（OpenRouter 預設依價格路由）：
+    # https://openrouter.ai/nvidia/nemotron-3-ultra-550b-a55b （範圍 $0.25–0.75 / $2.00–3.30）
+    "openrouter/nvidia/nemotron-3-ultra-550b-a55b": (0.25, 2.00),
+    # 評分 3。OpenRouter 尚無付費路由；採 Meta 公布的 Muse Ember 1.1 定價（2026-12-16 起生效，
+    # 來源為報導 Meta 定價文件的新聞，非 Meta 官方頁面）
+    "openrouter/meta/muse-ember-1.1": (0.07, 0.35),
+    # 評分 2：ollama/phi4-mini-8k 為本機模型，一律 0（見 price_of）
 }
 
 _DAILY_RE = re.compile(r"per[\s_-]?day|\brpd\b|\btpd\b|daily", re.IGNORECASE)
@@ -648,7 +646,7 @@ def call(model: str, messages: list[dict], *, temperature: float = 0.7, seed: in
     if cached is not None:
         text = cached["text"]
         tin, tout = cached.get("tokens_in", 0), cached.get("tokens_out", 0)
-        cost, latency = cached.get("cost_usd", 0.0), 0.0
+        cost, latency = _cost(model, tin, tout), 0.0   # 依目前價格表重算（價格表更新後快取命中也正確）
     else:
         t0 = time.time()
         text, tin, tout = _invoke(provider, model, messages, temperature, seed, json_mode)

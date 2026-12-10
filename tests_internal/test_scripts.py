@@ -126,3 +126,34 @@ def test_sop_stats(tmp_path):
     assert "| 測試員 | 測試 | 2 | 100% | 2 |" in md
     assert "g2 人工 SOP 固定 5 步" in md
     assert "找不到任何" in sop_stats.build_stats([])
+
+
+def test_recompute_costs(tmp_path):
+    rc = _load("recompute_costs")
+    from common.llm import PRICES
+    d = tmp_path / "runs" / "t" / "g2_human" / "0"
+    d.mkdir(parents=True)
+    rows = [{"model": "groq/qwen/qwen3.8-27b", "tokens_in": 1_000_000, "tokens_out": 0, "cost_usd": 0.0},
+            {"model": "ollama/phi4-mini-8k", "tokens_in": 500, "tokens_out": 500, "cost_usd": 0.0},
+            {"model": "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free", "tokens_in": 0,
+             "tokens_out": 1_000_000, "cost_usd": 0.0}]
+    (d / "log.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+    (d / "meta.json").write_text(json.dumps({"total_cost": 0.0}), encoding="utf-8")
+    expect = PRICES["groq/qwen/qwen3.8-27b"][0] + PRICES["openrouter/nvidia/nemotron-3-ultra-550b-a55b"][1]
+    assert rc.recompute_run(d, dry_run=True) == (0.0, round(expect, 6))
+    assert json.loads((d / "meta.json").read_text(encoding="utf-8"))["total_cost"] == 0.0   # dry-run 不改
+    rc.recompute_run(d)
+    assert json.loads((d / "meta.json").read_text(encoding="utf-8"))["total_cost"] == round(expect, 6)
+
+
+def test_prices_cover_configured_models():
+    """.env 實際使用的模型都要有價格（ollama 本機為 0）。"""
+    import warnings
+    from common import config
+    from common.llm import price_of
+    models = [config.MAIN_MODEL, *config.REVIEWER_MODELS, *config.JUDGE_MODELS]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        for m in filter(None, models):
+            pin, pout = price_of(m)
+            assert m.startswith("ollama/") or (pin > 0 and pout > 0), m

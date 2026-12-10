@@ -189,3 +189,18 @@ def test_run_task_quota_exhausted_removes_partial_and_reraises(task_copy, tmp_pa
 def test_run_task_g1_not_implemented(tmp_path):
     with pytest.raises(NotImplementedError):
         run_mod.run_task("x", "g1_nosop", str(tmp_path), "m", 0)
+
+
+def test_official_task_requires_b_human_sop(tmp_path, monkeypatch):
+    monkeypatch.setattr(run_mod, "HUMAN_SOP", tmp_path / "missing_human_sop.json")
+    task = tmp_path / "tasks" / "srdd_x"
+    task.mkdir(parents=True)
+    (task / "requirement.md").write_text("# X\n\n需求", encoding="utf-8")
+    (task / "meta.json").write_text('{"task_id": "srdd_x", "source": "SRDD"}', encoding="utf-8")
+    meta = run_mod.run_task(str(task), "g2_human", str(tmp_path / "run"), "groq/m", 0)
+    assert meta["status"] == "failed" and "human_sop" in meta["error"]
+    assert not (tmp_path / "run" / "sop.json").exists()
+    assert run_mod._is_dev_task(run_mod.config.ROOT / "tasks" / "_dev" / "dev_todo")
+    assert not run_mod._is_dev_task(task)
+    # 開發題目仍可用備用版
+    assert run_mod.load_human_sop("P", allow_fallback=True)["project"] == "P"

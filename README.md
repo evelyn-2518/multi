@@ -111,6 +111,8 @@ python scripts/case_study.py --task <task_id> --seed 0   # g2 與 g3 的 SOP 對
 python scripts/sop_stats.py                              # 所有 g3 SOP 的角色與步驟數統計 → results/sop_stats.md
 ```
 
+等價成本：`common/llm.py` 的 `PRICES` 為各模型付費方案的標準價格（附來源與查詢日期；實際花費為 0）。價格更新後，用 `python scripts/recompute_costs.py` 重算既有 run 的 `total_cost`，不必重跑。
+
 兩個腳本都加 `--out -` 可只印到螢幕；`sop_stats.py --include-dev` 會納入 `_dev` 題目。
 比較角色時會先把不同稱呼歸到同一類（例如「產品經理」「需求分析師」都算需求分析），規則在 `common/roles.py`。
 
@@ -123,7 +125,7 @@ executor/     sop_runner（依 SOP 執行與修正迴圈）、sandbox（隔離�
 baseline/     g1 無 SOP 版本、g2 人工 SOP
 eval/         驗收、executability、SOP 評分
 experiments/  批次執行與分析
-scripts/      ping_models、case_study、sop_stats
+scripts/      ping_models、case_study、sop_stats、recompute_costs
 tasks/        題目（_dev 為開發用、_srdd 為挑題工具，不列入正式實驗）
 runs/         執行結果（不進版控）
 results/      評估與分析輸出
