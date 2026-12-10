@@ -1,8 +1,10 @@
 """SOP 執行器與修正迴圈。
 
 依 SOP 步驟順序呼叫角色代理，輸出依副檔名寫入 workdir 的 docs/、tests/、code/；
-遇到測試步驟後跑 smoke_run + run_pytest，失敗就把錯誤與目前程式交給 on_test_fail 指向的角色修正，
-每個測試步驟最多修正 MAX_ITER 次。
+遇到測試步驟後跑 smoke_run + run_pytest；失敗時每一輪修正：
+  1. 先讓測試員檢查自己寫的測試，修正測試本身的錯誤（不可減少測試函式數量）；
+  2. 若仍失敗，把錯誤與目前程式交給 on_test_fail 指向的角色修正程式。
+每個測試步驟最多修正 MAX_ITER 輪（iterations 以輪計）。
 """
 from __future__ import annotations
 
@@ -77,14 +79,56 @@ def _fix_target(sop: SOP, test_step: Step) -> Optional[Step]:
     return None
 
 
+_TEST_FUNC_RE = re.compile(r"^\s*(?:async\s+)?def\s+test_\w*\s*\(", re.MULTILINE)
+
+
+def _trim_output(output: str) -> str:
+    out = output.strip()
+    if len(out) > FEEDBACK_OUTPUT_CHARS:   # 主模型單次輸入有上限，只留最後一段（失敗摘要在最後）
+        out = "...(前略)...\n" + out[-FEEDBACK_OUTPUT_CHARS:]
+    return out
+
+
+def count_test_functions(src: str) -> int:
+    return len(_TEST_FUNC_RE.findall(src))
+
+
+def accept_test_fixes(old: Dict[str, str], new: Dict[str, str]) -> Dict[str, str]:
+    """只收下「有改動、語法正確、測試函式數量沒有減少」的測試檔，防止測試員刪測試來湊通過。"""
+    accepted: Dict[str, str] = {}
+    for name, content in new.items():
+        before = old.get(name, "")
+        if content.strip() == before.strip():
+            continue
+        try:
+            compile(content, name, "exec")
+        except SyntaxError as e:
+            log.warning("測試員修正的 %s 有語法錯誤，不採用：%s", name, e)
+            continue
+        if count_test_functions(content) < count_test_functions(before):
+            log.warning("測試員修正的 %s 測試函式數量減少（%s → %s），不採用",
+                        name, count_test_functions(before), count_test_functions(content))
+            continue
+        accepted[name] = content
+    return accepted
+
+
+def _step_tests(workdir: Path, step: Step) -> Dict[str, str]:
+    tests: Dict[str, str] = {}
+    for o in step.output:
+        if is_test_file(Path(o).name):
+            p = _path_for(workdir, o)
+            if p.exists():
+                tests[p.name] = p.read_text(encoding="utf-8")
+    return tests
+
+
 def _build_feedback(workdir: Path, smoke_ok: bool, smoke_err: str, result: dict, attempt: int) -> str:
     # 標上第幾次修正：即使程式沒變，每次修正也是不同的請求，不會吃到上一次的快取
     parts: List[str] = [f"這是第 {attempt} 次修正（最多 {MAX_ITER} 次）。"]
     if not smoke_ok:
         parts.append(f"### `python -c \"import main\"` 失敗\n```\n{smoke_err.strip()}\n```")
-    out = result["output"].strip()
-    if len(out) > FEEDBACK_OUTPUT_CHARS:   # 主模型單次輸入有上限，只留最後一段（失敗摘要在最後）
-        out = "...(前略)...\n" + out[-FEEDBACK_OUTPUT_CHARS:]
+    out = _trim_output(result["output"])
     parts.append(f"### pytest 結果：通過 {result['passed']} / {result['total']}\n```\n{out}\n```")
     for name, content in _read_dir(workdir / "code").items():
         parts.append(f"### 目前程式碼：{name}\n```python\n{content.rstrip()}\n```")
@@ -134,6 +178,24 @@ def execute_sop(sop, requirement, workdir, model, seed, log_path) -> dict:
             deadline.check()
             fixes += 1
             iterations += 1
+
+            # 1) 測試員先檢查自己的測試（import main 失敗時一定是程式的問題，略過）
+            tests = _step_tests(workdir, step)
+            if smoke_ok and tests:
+                proposed = role_agent.review_tests(step, tests, _read_dir(workdir / "code"), requirement,
+                                                   _trim_output(last_result["output"]), fixes, MAX_ITER,
+                                                   model, seed, log_path)
+                accepted = accept_test_fixes(tests, proposed)
+                if accepted:
+                    _write_outputs(workdir, accepted)
+                    ok, smoke_ok, smoke_err, last_result = _run_tests(workdir)
+                    log.info("步驟 %s 測試員修正測試後：通過 %s/%s", step.id,
+                             last_result["passed"], last_result["total"])
+                    if ok:
+                        break
+                deadline.check()
+
+            # 2) 仍失敗：交給 on_test_fail 指向的角色修正程式
             feedback = _build_feedback(workdir, smoke_ok, smoke_err, last_result, fixes)
             fixed = role_agent.run_role(target, _collect_inputs(workdir, target), requirement,
                                         model, seed, log_path, feedback=feedback)

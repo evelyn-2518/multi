@@ -5,7 +5,7 @@ from typing import Dict, List, Optional
 
 from common.llm import call
 from common.parse import parse_files
-from common.sop_schema import Step, is_code_file
+from common.sop_schema import Step, is_code_file, is_test_file
 
 SYSTEM_TEMPLATE = ("你是{role}。任務：{instruction}。驗收標準：{acceptance}。"
                    "只用 Python 標準函式庫。必須遵守需求的介面規格。")
@@ -77,3 +77,46 @@ def run_role(step: Step, inputs: dict[str, str], requirement: str, model, seed, 
             parsed2 = {missing[0]: parsed2["main.py"]}
         _collect({k: v for k, v in parsed2.items() if _basename(k) in {_basename(m) for m in missing}}, step, files)
     return files
+
+
+# ------------------------------------------------------------------ 測試員自我修正
+TESTS_OK = "TESTS_OK"
+
+TEST_REVIEW_RULES = f"""現在測試沒有全部通過。請先判斷每個失敗是「測試本身寫錯」還是「程式寫錯」：
+- 測試本身寫錯的例子：期望值違反需求或介面規格、算錯預期結果、錯誤的檔案路徑或工作目錄假設（例如切換目錄後用相對路徑找不到 main.py）、測試之間互相依賴或殘留資料、錯誤的 import。
+- 只修正測試本身的錯誤；程式的錯誤會交給工程師修，你不要為了讓測試通過而遷就錯誤的程式。
+- 不可刪除測試函式、不可刪除或放寬符合需求的斷言；測試函式數量不得減少。
+- 若有需要修正，依格式輸出修正後的「完整」測試檔：{{outputs}}。
+- 若所有測試都正確（失敗都是程式的問題），不要輸出任何檔案，只輸出一行：{TESTS_OK}"""
+
+
+def build_test_review_messages(step: Step, tests: Dict[str, str], code: Dict[str, str],
+                               requirement: str, pytest_output: str, attempt: int, max_iter: int) -> List[dict]:
+    test_outputs = list(tests)
+    system = SYSTEM_TEMPLATE.format(role=step.role, instruction=step.instruction, acceptance=step.acceptance)
+    system += "\n\n" + FORMAT_RULES.format(outputs="、".join(test_outputs))
+    system += "\n\n" + TEST_REVIEW_RULES.format(outputs="、".join(test_outputs))
+    parts = [f"## 需求全文\n\n{requirement.strip()}",
+             f"## 這是第 {attempt} 次修正（最多 {max_iter} 次）"]
+    for name, content in code.items():
+        parts.append(f"## 目前程式碼：{name}\n```python\n{content.rstrip()}\n```")
+    for name, content in tests.items():
+        parts.append(f"## 你寫的測試檔：{name}\n```python\n{content.rstrip()}\n```")
+    parts.append(f"## pytest 結果\n```\n{pytest_output.strip()}\n```")
+    parts.append(f"請判斷並修正測試本身的錯誤；若測試都正確，只輸出 {TESTS_OK}。")
+    return [{"role": "system", "content": system}, {"role": "user", "content": "\n\n".join(parts)}]
+
+
+def review_tests(step: Step, tests: Dict[str, str], code: Dict[str, str], requirement: str,
+                 pytest_output: str, attempt: int, max_iter: int, model, seed, log_path) -> Dict[str, str]:
+    """測試員檢查自己寫的測試；回傳修正後的測試檔（只限本步驟的測試檔），測試都正確時回傳 {}。"""
+    messages = build_test_review_messages(step, tests, code, requirement, pytest_output, attempt, max_iter)
+    text = call(model, messages, seed=seed, log_path=log_path, step=f"step{step.id}_testfix", role=step.role)
+    parsed = parse_files(text)
+    allowed = {_basename(o) for o in step.output if is_test_file(_basename(o))}
+    if list(parsed) == ["main.py"] and len(allowed) == 1:
+        # 沒寫 ### FILE: 標頭時 parse_files 會把第一個 code block 當 main.py；只有內容像測試才當成測試檔
+        if "def test_" not in parsed["main.py"]:
+            return {}
+        parsed = {next(iter(allowed)): parsed["main.py"]}
+    return {_basename(k): v for k, v in parsed.items() if _basename(k) in allowed}
