@@ -54,6 +54,39 @@ def _continue_hint(text: str) -> str:
     return _CONTINUE_HINT + f"\n已輸出內容的最後一行是：\n{last[-200:]}\n請緊接在這一行之後繼續（若這行只寫了一半，從斷掉的地方補完）。"
 
 
+# 接續時送回的「已輸出內容」上限：Groq 免費方案每分鐘輸入上限（ITPM）約 7000 tokens，
+# 每次接續都把已輸出的全部內容送回會越來越大（實測一次寫程式＋測試時第 5 次接續就超過），
+# 因此估算輸入量，超過預算時只送回已輸出內容的最後一段（拼接時仍用完整內容）。
+CONTINUE_INPUT_BUDGET = {"groq": int(os.environ.get("MAX_INPUT_TOKENS_GROQ", "5000"))}
+CONTINUE_MIN_TAIL_TOKENS = 1200
+_OMITTED_NOTE = "（前面已輸出的內容因長度限制省略；以下是最後一段）\n"
+
+
+def _est_tokens(text: str) -> int:
+    """粗估 token 數（偏保守）：ASCII 約 3.5 字元一個 token，中文等非 ASCII 字元一字一個。"""
+    ascii_n = sum(1 for ch in text if ord(ch) < 128)
+    return int(ascii_n / 3.5 + (len(text) - ascii_n)) + 1
+
+
+def _continuation_prefix(provider: str, messages: List[dict], text: str, hint: str) -> str:
+    """接續請求中 assistant 訊息的內容：預算內送全部，超過就只送最後一段。"""
+    budget = CONTINUE_INPUT_BUDGET.get(provider)
+    if not budget:
+        return text
+    base = sum(_est_tokens(str(m.get("content") or "")) + 8 for m in messages) + _est_tokens(hint) + 16
+    room = max(CONTINUE_MIN_TAIL_TOKENS, budget - base)
+    if _est_tokens(text) <= room:
+        return text
+    lines, kept, used = text.split("\n"), [], _est_tokens(_OMITTED_NOTE)
+    for line in reversed(lines):
+        cost = _est_tokens(line) + 1
+        if kept and used + cost > room:
+            break
+        kept.append(line)
+        used += cost
+    return _OMITTED_NOTE + "\n".join(reversed(kept))
+
+
 MAX_ATTEMPTS = 5
 MIN_429_WAIT_S = 20
 MAX_BACKOFF_S = 120
@@ -633,8 +666,9 @@ def _invoke_with_key(provider: str, model: str, messages: List[dict], temperatur
     while truncated and continued < MAX_CONTINUATIONS:
         # 輸出被截斷：把已輸出的內容當成 assistant 訊息，請模型接著寫（續寫不用 JSON 模式，最後再擷取）
         continued += 1
-        msgs = list(messages) + [{"role": "assistant", "content": text},
-                                 {"role": "user", "content": _continue_hint(text)}]
+        hint = _continue_hint(text)
+        msgs = list(messages) + [{"role": "assistant", "content": _continuation_prefix(provider, messages, text, hint)},
+                                 {"role": "user", "content": hint}]
         piece, t_in, t_out, truncated = retrying(once, msgs, False)
         text = _join_continuation(text, piece, truncated)
         tin, tout = tin + t_in, tout + t_out

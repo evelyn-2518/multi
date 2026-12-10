@@ -401,3 +401,23 @@ def run_task(task_dir: str, group: str, out_dir: str, model: str, seed: int) -> 
     - **g1 尚未實作時會自動略過 g1**（印出提示），`baseline/no_sop.py` 完成後再執行同一指令即可補跑 g1。
     - `common.llm.QuotaExhausted` 已修正為可跨行程傳遞（原本在 `ProcessPoolExecutor` 中會因 pickle 失敗而讓批次中斷）。
     - `results/RUN_PLAN.md` 仍由 B 撰寫。
+26. **分工調整與目前進度（2026-12-11，B 開工前請先讀這點）**：
+    - **新分工**：A 負責「產生結果」：題目（B1–B3，已代做）、g1（B4，已代做）、`run_all`（B7，已代做）與正式實驗的執行。**B 負責「評估與分析」**：B5、B6、B8、B9、`results/RUN_PLAN.md`、B10（選用），並審核 A 代做的題目與人工 SOP。
+    - **B4 g1 已完成**：`baseline/no_sop.py` 的 `run_nosop`。一次呼叫主模型寫出 `main.py` 與 `test_main.py`（role_agent 同一套輸出格式與篇幅限制），修正迴圈與 g2、g3 相同（先修測試、不可減少測試數，再修程式，最多 `MAX_ITER` 輪）；修正程式時只收程式檔，不讓模型順手改測試。測試在 `tests_b/test_no_sop.py`。
+    - **確認目前完成了哪些（每次開工前）**：
+      1. `git pull`（A 每次停下都會把 `runs/srdd_*` 推上來）；
+      2. `python -m experiments.run_all --dry-run`：逐一列出每個「題目 × 組別」是 `[已完成]` 還是 `[待跑]`，最上面一行是總數與已完成數；
+      3. 需要看單一 run 的結果時讀 `runs/{task_id}/{group}/0/meta.json`（`status`、`iterations`、`self_tests_*`、`total_tokens`、`total_time`）。
+    - **B 若要接著跑實驗**：先完成上面三步，確認 A 沒有正在跑，再執行同一個 `python -m experiments.run_all --workers 1`；跑完或額度用完後 commit `runs/srdd_*` 並推上去（見第 24 點）。
+    - **B 接下來要做的（依建議順序）**：
+      1. 審核 `tasks/srdd_*`（需求、介面規格、驗收測試）與 `baseline/human_sop.json`，有改就重跑 `python -m eval.check_tasks`；
+      2. B5 `fixtures/fake_runs/` 與 B6 `eval/acceptance.py`、`eval/executability.py`、`eval/collect.py`、`tests_b/test_eval.py`（不需要等實驗跑完，先用 fake_runs 開發；正式 run 推上來後就能算隱藏驗收通過率）；
+      3. B8 `eval/sop_judge.py`：安裝 Ollama 與 `phi4-mini-8k`（第 24 點），全部 run 推齊後統一評分；OpenRouter 每天約 50 次，可能要分兩天；
+      4. B9 `experiments/analyze.py`（時間指標直接加總比較，第 24 點）；
+      5. `results/RUN_PLAN.md`：記錄實際跑了幾天、哪些題目在哪台電腦跑、各模型呼叫次數；
+      6. B10（選用）。
+    - `common/`、`agents/`、`executor/` 仍屬 A；B 的評估程式只讀 `runs/` 與 `tasks/`，不要修改這些資料夾。
+27. **接續實驗時可以同時做評估與評分**：
+    - B 接著跑 `run_all` 的同時，可以先對**已完成**的 run 做 B6（隱藏驗收、可執行性、`collect`）與 B8（SOP 評分）；`collect` 與 `sop_judge` 都要支援增量（只處理有 `meta.json`、且還沒算過的 run），之後再跑一次就會補上新完成的 run。正在執行中的 run（資料夾還沒有 `meta.json`）一律略過。
+    - 額度注意：評分的 GPT-OSS（Groq）與主模型 Qwen 是不同模型，各自計算每日額度；**評分 3（Muse Ember）與 g3 的審核 2（Nemotron）都走 OpenRouter，共用每天約 50 次**，同一天又跑 g3 又評分時，先讓實驗用，評分隔天再補。
+    - **任何時候中斷（額度用完、`--max-calls` 停止、手動停止）都要把結果推上 GitHub**：`git add runs/srdd_*`（評分結果另外加 `results/`），commit 後 `git pull --rebase` 再 `git push`，讓另一台電腦知道進度、不會重跑。

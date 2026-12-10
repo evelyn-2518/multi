@@ -349,3 +349,35 @@ def test_quota_exhausted_is_picklable():
     e = pickle.loads(pickle.dumps(QuotaExhausted("groq", "m", "x")))
     assert isinstance(e, QuotaExhausted) and (e.provider, e.model, e.message) == ("groq", "m", "x")
     assert "groq" in str(e)
+
+
+def test_continuation_prefix_keeps_tail_within_budget(monkeypatch):
+    from common import llm
+    monkeypatch.setitem(llm.CONTINUE_INPUT_BUDGET, "groq", 3000)
+    messages = [{"role": "user", "content": "寫程式"}]
+    text = "\n".join(f"line_{i} = {i} * 2  # some code here" for i in range(2000))
+    hint = llm._continue_hint(text)
+    prefix = llm._continuation_prefix("groq", messages, text, hint)
+    assert prefix.startswith(llm._OMITTED_NOTE)
+    assert prefix.endswith(text.split("\n")[-1])          # 保留最後一行
+    assert llm._est_tokens(prefix) <= 3000
+    short = "x = 1\n"
+    assert llm._continuation_prefix("groq", messages, short, hint) == short
+    assert llm._continuation_prefix("gemini", messages, text, hint) == text   # 沒有預算限制的供應商送全部
+
+
+def test_continuation_requests_stay_small(monkeypatch):
+    from common import llm
+    monkeypatch.setitem(llm.CONTINUE_INPUT_BUDGET, "groq", 2000)
+    monkeypatch.setattr(llm, "_throttle", lambda provider: None)
+    sizes, n = [], {"i": 0}
+
+    def fake(provider, model_id, msgs, temperature, seed, jm, key_index=0):
+        sizes.append(sum(llm._est_tokens(m["content"]) for m in msgs))
+        n["i"] += 1
+        piece = "".join(f"v{n['i']}_{k} = {k}\n" for k in range(300))
+        return piece, 10, 10, n["i"] < 6
+    monkeypatch.setattr(llm, "_call_openai_compat", fake)
+    text, _, _ = llm._invoke_with_key("groq", "groq/m", [{"role": "user", "content": "go"}], 0, 0, False, 0)
+    assert n["i"] == 6 and "v1_0 = 0" in text and "v6_299 = 299" in text    # 拼接仍用完整內容
+    assert max(sizes) <= 2000 + 200
