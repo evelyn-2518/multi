@@ -383,3 +383,9 @@ def run_task(task_dir: str, group: str, out_dir: str, model: str, seed: int) -> 
 21. **不能當成報告資料的**：`tasks/_dev/` 兩題（dev_todo、dev_calc）是 A 的開發測試題，不是 SRDD 題目；`runs/dev_*`、`runs/_preview/` 只能當系統示範，不可放進統計（`eval/collect.py` 請照既有規則略過）。
 22. **輸出接續再修正（B 不必改程式）**：模型被截斷後若每次都從頭重寫、而重寫本身也被截斷，`call()` 現在會保留原本較長的內容，不再用較短的重寫版取代（實測 dev_calc 曾因此只剩 14 行的 `main.py`）；接續提示也會附上前文最後一行。接續 8 次後仍被截斷的輸出**不寫入快取**，重跑時會重新呼叫，不會拿回不完整的檔案。
 
+23. **B2、B3 已由 A 端的 Claude 代做（2026-12-11），請 B 審核**：
+    - 8 題正式題目已建在 `tasks/srdd_*`（`requirement.md` 含 SRDD 原文、中文翻譯與「## 介面規格」；`acceptance/test_acceptance.py` 每題剛好 15 項；`_reference/main.py`；`meta.json`）。`python -m eval.check_tasks` 會用參考解答跑驗收測試，目前 8 題全部通過。
+    - **換題**：Dice Tower Simulator 的 SRDD 描述以外觀與音效為主，能測的只有擲骰，已換成備用題 Puzzle Path Finder（中型）；規模分布變為小 2、中 4、大 2，`tasks/TASKS.md` 已更新並註明原因。
+    - `baseline/human_sop.json` 依 B3 的五步流程（仿 MetaGPT），`validate_sop` 回傳空 list；正式題目的 g2 會讀這份。
+    - 請 B 讀過需求、介面規格與人工 SOP，確認沒有提示角色或流程；有要改的直接改並重跑 `check_tasks`。報告請註明「題目與驗收測試由 Claude 撰寫、B 審核」。
+    - B 接下來要做的：B4 g1（`baseline/no_sop.py`）、B7 `experiments/run_all.py`（先試跑 2 題寫 `results/RUN_PLAN.md`）、B5／B6／B8 評分與彙整、B9 分析。
