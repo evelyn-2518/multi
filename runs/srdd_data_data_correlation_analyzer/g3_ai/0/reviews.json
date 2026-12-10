@@ -1,0 +1,17 @@
+[
+  {
+    "round": 1,
+    "reviewer_model": "gemini-3.5-flash-lite",
+    "approve": true,
+    "issues": []
+  },
+  {
+    "round": 1,
+    "reviewer_model": "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free",
+    "approve": false,
+    "issues": [
+      "測試步驟指定使用 pytest，但需求強調「只使用 Python 標準函式庫」，pytest 非標準庫，會導致測試環境缺少依賴而無法執行，建議改用 unittest（標準庫）或明確允許外部依賴。",
+      "測試步驟的 next 僅設定 \"on_test_fail: 4\"（CLI 工程師），若測試失敗原因在 stats.py（步驟 2）或 data_loader.py（步驟 3），會導致回饋給錯誤角色，延誤修復；建議改為條件式路由或統一回到「需求分析師」再分派。"
+    ]
+  }
+]

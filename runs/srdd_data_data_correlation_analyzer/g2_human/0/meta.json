@@ -1,0 +1,14 @@
+{
+  "task_id": "srdd_data_data_correlation_analyzer",
+  "group": "g2_human",
+  "seed": 0,
+  "model": "cloudflare/@cf/qwen/qwen3.8-27b",
+  "status": "ok",
+  "iterations": 1,
+  "self_tests_passed": 8,
+  "self_tests_total": 8,
+  "total_tokens": 25467,
+  "total_cost": 0.043673,
+  "total_time": 215.388,
+  "error": null
+}

@@ -1,0 +1,13 @@
+{
+  "scale": "中",
+  "needs_ui": false,
+  "needs_storage": false,
+  "needs_database": false,
+  "risks": [
+    "CSV 解析錯誤（非數值欄位、空檔）",
+    "Pearson 計算的邊界條件（長度不符、變異數為 0）",
+    "相關矩陣對稱性與排序邏輯錯誤",
+    "CLI 錯誤處理與回傳代碼不符"
+  ],
+  "decisions": "不需要 GUI 或資料庫；加入「統計邏輯工程師」專門實裝 pearson 與 interpret，避免與 I/O 邏輯混在一起；加入「資料處理工程師」負責 load_csv、correlation_matrix 與 strongest_pairs；加入「CLI 與輸出工程師」負責 main.py 的入口與矩陣印出。測試步驟依硬性規定使用 pytest，next 指向最終整合步驟（CLI 工程師），由其協調跨模組修正。"
+}

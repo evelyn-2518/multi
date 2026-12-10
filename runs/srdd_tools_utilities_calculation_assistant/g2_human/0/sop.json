@@ -1,0 +1,76 @@
+{
+  "project": "Calculation Assistant",
+  "steps": [
+    {
+      "id": 1,
+      "role": "產品經理",
+      "instruction": "閱讀需求，撰寫 PRD：使用者故事、功能清單（含邊界與錯誤情況），並逐條摘錄需求「介面規格」中的入口檔、函式簽名、回傳值、例外、CLI 參數與資料檔名稱。",
+      "input": [
+        "requirement"
+      ],
+      "output": [
+        "prd.md"
+      ],
+      "acceptance": "每個功能都有對應的使用者故事；介面規格逐條列出且與需求一致、沒有遺漏。",
+      "next": null
+    },
+    {
+      "id": 2,
+      "role": "架構師",
+      "instruction": "依需求與 PRD 撰寫設計文件：檔案結構（入口檔 main.py）、資料結構、資料庫／儲存設計（含資料檔格式）、函式清單（名稱、參數、回傳值、例外），只使用 Python 標準函式庫。",
+      "input": [
+        "requirement",
+        "prd.md"
+      ],
+      "output": [
+        "design.md"
+      ],
+      "acceptance": "函式清單涵蓋介面規格中的所有函式且簽名一致；儲存設計說明讀寫時機與檔案不存在時的處理。",
+      "next": null
+    },
+    {
+      "id": 3,
+      "role": "專案經理",
+      "instruction": "依 PRD 與設計文件拆分實作任務，排出實作順序，並為每個任務列出完成條件。",
+      "input": [
+        "prd.md",
+        "design.md"
+      ],
+      "output": [
+        "tasks.md"
+      ],
+      "acceptance": "任務涵蓋設計文件中的所有函式與 CLI 行為；順序合理、每個任務都有可檢查的完成條件。",
+      "next": null
+    },
+    {
+      "id": 4,
+      "role": "工程師",
+      "instruction": "依設計文件與任務清單，用 Python 標準函式庫實作 main.py，完整提供需求「介面規格」中的函式與 CLI；import main 時不可自動執行 CLI。",
+      "input": [
+        "requirement",
+        "design.md",
+        "tasks.md"
+      ],
+      "output": [
+        "main.py"
+      ],
+      "acceptance": "函式名稱、簽名、回傳值與例外完全符合介面規格；`python -c \"import main\"` 不出錯；只用標準函式庫。",
+      "next": null
+    },
+    {
+      "id": 5,
+      "role": "測試員",
+      "instruction": "用 pytest 撰寫 test_main.py，測試介面規格中每個函式與 CLI 的正常與邊界情況；需要讀寫檔案時使用 tmp_path，不可依賴網路。",
+      "input": [
+        "requirement",
+        "prd.md",
+        "main.py"
+      ],
+      "output": [
+        "test_main.py"
+      ],
+      "acceptance": "涵蓋介面規格中的每個函式與 CLI 指令；測試彼此獨立；全部通過。",
+      "next": "on_test_fail: 4"
+    }
+  ]
+}

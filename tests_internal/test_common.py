@@ -395,3 +395,32 @@ def test_cloudflare_provider(monkeypatch):
     assert llm._cloudflare_base_url("k-test", 1).endswith("/accounts/acc2/ai/v1")
     quota = llm._CallError("429: you have used up your daily free allocation of 10,000 neurons", status=429)
     assert quota.looks_quota
+
+
+def test_per_minute_limit_is_not_quota():
+    from common import llm
+    otpm = llm._CallError("429: Rate limit reached ... on output tokens per minute (OTPM): Limit 1000, Used 900",
+                          status=429, retry_after=400)
+    assert otpm.per_minute and not otpm.looks_quota and not otpm.long_wait
+    daily = llm._CallError("429: Rate limit reached ... on tokens per day (TPD): Limit 200000", status=429, retry_after=4000)
+    assert not daily.per_minute and daily.looks_quota
+
+
+def test_cache_key_depends_on_max_output(monkeypatch):
+    from common import llm
+    msgs = [{"role": "user", "content": "x"}]
+    k1 = llm._cache_key("groq/qwen/qwen3.8-27b", msgs, 0.7, 0, False)
+    monkeypatch.setenv("MAX_OUTPUT_TOKENS_GROQ", "900")
+    assert llm._cache_key("groq/qwen/qwen3.8-27b", msgs, 0.7, 0, False) != k1
+    g = llm._cache_key("gemini-3.5-flash-lite", msgs, 0.7, 0, False)
+    import hashlib, json
+    assert g == hashlib.sha256(json.dumps(["gemini-3.5-flash-lite", msgs, 0.7, 0, False], ensure_ascii=False,
+                                          sort_keys=True).encode("utf-8")).hexdigest()   # 其他供應商快取不變
+
+
+def test_looks_looping_detects_repeated_tail():
+    from common import llm
+    raw = open(__file__, encoding="utf-8").read()[:3000]
+    assert not llm._looks_looping(raw)
+    block = "".join(f"    # 交換 ({i},1) 'B' 和 ({i},2) 'E' → 無消除，我將改用 4x4 盤面。\n" for i in range(12))
+    assert llm._looks_looping("import pytest\n" + block * 6)

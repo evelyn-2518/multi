@@ -27,9 +27,12 @@ TIMEOUT_S = 120          # 雲端單次 timeout
 OLLAMA_TIMEOUT_S = 300   # 本機 CPU 較慢
 MAX_CONTINUATIONS = 8    # 輸出被截斷時最多接續幾次
 
-# 單次輸出 token 上限（環境變數 MAX_OUTPUT_TOKENS_GROQ 等）。Groq 免費方案有「每分鐘輸出 token」(OTPM) 限制，
-# 單次預估輸出超過它會直接被拒（等待也沒用），所以單次設在限制以下，超過的部分由 call() 自動接續。
-_DEFAULT_MAX_OUTPUT = {"groq": 900}
+# 單次輸出 token 上限（環境變數 MAX_OUTPUT_TOKENS_GROQ 等）。
+# Groq 免費方案有「每分鐘輸出 token」(OTPM 1000) 限制，原本單次設 900、超過的部分靠接續補完；但 Groq 不支援
+# 「接著 assistant 訊息寫下去」，接續時模型常從頭重寫，實測大檔案接續 8 次仍寫不完、輸入量累加到單步 4 萬 token 以上。
+# 2026-12-11 實測：每分鐘的額度還有空時，Groq 接受單次輸出 3000 token 以上（之後的請求依 retry-after 等待），
+# 所以改成單次 8000，一般輸出一次寫完；Cloudflare 不設上限（使用端點預設，實測單次可輸出 3000 token 以上）。
+_DEFAULT_MAX_OUTPUT = {"groq": 8000}
 
 
 def _max_output_tokens(provider: str) -> Optional[int]:
@@ -66,6 +69,16 @@ def _est_tokens(text: str) -> int:
     """粗估 token 數（偏保守）：ASCII 約 3.5 字元一個 token，中文等非 ASCII 字元一字一個。"""
     ascii_n = sum(1 for ch in text if ord(ch) < 128)
     return int(ascii_n / 3.5 + (len(text) - ascii_n)) + 1
+
+
+def _looks_looping(text: str, window: int = 600) -> bool:
+    """輸出陷入重複迴圈：最後 window 個字元（去掉空白差異）在前文中已完整出現過。
+    模型寫困難的測試時偶爾會在註解裡反覆重寫同一段推理直到輸出上限，這時再接續只會繼續重複、白白消耗額度。"""
+    norm = re.sub(r"\s+", " ", text)
+    if len(norm) < window * 3:
+        return False
+    tail = norm[-window:]
+    return norm.find(tail) < len(norm) - window
 
 
 def _continuation_prefix(provider: str, messages: List[dict], text: str, hint: str) -> str:
@@ -151,6 +164,8 @@ PRICES: Dict[str, Tuple[float, float]] = {
 
 _DAILY_RE = re.compile(r"per[\s_-]?day|\brpd\b|\btpd\b|daily", re.IGNORECASE)
 _QUOTA_RE = re.compile(r"quota|resource[_\s]?exhausted", re.IGNORECASE)
+_MINUTE_RE = re.compile(r"per[\s_-]?minute|\b[IO]?TPM\b|\bRPM\b", re.IGNORECASE)
+MAX_MINUTE_WAIT_S = 900   # 每分鐘上限（例如一次輸出很長之後的 OTPM）要等的時間可能超過 MAX_WAIT_S，但不是每日額度
 _CF_QUOTA_RE = re.compile(r"neurons|daily free allocation|\b4006\b", re.IGNORECASE)
 
 
@@ -188,8 +203,13 @@ class _CallError(Exception):
         return self.is_rate_limit and bool(_DAILY_RE.search(str(self)))
 
     @property
+    def per_minute(self) -> bool:
+        return self.is_rate_limit and bool(_MINUTE_RE.search(str(self))) and not _DAILY_RE.search(str(self))
+
+    @property
     def long_wait(self) -> bool:
-        return self.is_rate_limit and (self.retry_after or 0) > MAX_WAIT_S
+        limit = MAX_MINUTE_WAIT_S if self.per_minute else MAX_WAIT_S
+        return self.is_rate_limit and (self.retry_after or 0) > limit
 
     @property
     def looks_quota(self) -> bool:
@@ -547,6 +567,8 @@ def _wait(rs: RetryCallState) -> float:
     backoff = min(MAX_BACKOFF_S, 2 ** rs.attempt_number)
     if isinstance(exc, _CallError) and exc.looks_daily:
         return MIN_429_WAIT_S   # 每日額度：只短暫等一下再確認一次，不照 Retry-After 等好幾小時
+    if isinstance(exc, _CallError) and exc.per_minute:
+        return min(MAX_MINUTE_WAIT_S, max(5, (exc.retry_after or 0) + 1, min(backoff, 30)))
     if isinstance(exc, _CallError) and exc.is_rate_limit:
         return min(MAX_WAIT_S, max(MIN_429_WAIT_S, exc.retry_after or 0, backoff))
     if isinstance(exc, _CallError) and exc.retry_after:
@@ -554,10 +576,15 @@ def _wait(rs: RetryCallState) -> float:
     return backoff
 
 
+MAX_MINUTE_ATTEMPTS = 10   # 每分鐘上限的 429 只要等就會過，可以多試幾次
+
+
 def _stop(rs: RetryCallState) -> bool:
+    exc = rs.outcome.exception() if rs.outcome else None
+    if isinstance(exc, _CallError) and exc.per_minute and not exc.long_wait:
+        return rs.attempt_number >= MAX_MINUTE_ATTEMPTS
     if stop_after_attempt(MAX_ATTEMPTS)(rs):
         return True
-    exc = rs.outcome.exception() if rs.outcome else None
     # 明確是「每日」額度、或請求過大：重試一次仍失敗就停，不浪費時間
     if isinstance(exc, _CallError) and exc.long_wait:
         return True   # 要等超過 MAX_WAIT_S：不重試，直接換金鑰或丟 QuotaExhausted
@@ -696,6 +723,9 @@ def _invoke_with_key(provider: str, model: str, messages: List[dict], temperatur
     text, tin, tout, truncated = retrying(once, messages, json_mode)
     continued = 0
     while truncated and continued < MAX_CONTINUATIONS:
+        if _looks_looping(text):
+            warnings.warn(f"{model} 輸出陷入重複，不再接續（已接續 {continued} 次）", stacklevel=3)
+            break
         # 輸出被截斷：把已輸出的內容當成 assistant 訊息，請模型接著寫（續寫不用 JSON 模式，最後再擷取）
         continued += 1
         hint = _continue_hint(text)
@@ -717,8 +747,11 @@ def _invoke_with_key(provider: str, model: str, messages: List[dict], temperatur
 
 def _cache_key(model: str, messages: List[dict], temperature: float,
                seed: Optional[int], json_mode: bool) -> str:
-    payload = json.dumps([model, messages, temperature, seed, json_mode],
-                         ensure_ascii=False, sort_keys=True)
+    parts = [model, messages, temperature, seed, json_mode]
+    max_out = _max_output_tokens(provider_of(model)) if model else None
+    if max_out:
+        parts.append({"max_tokens": max_out})   # 單次輸出上限不同，輸出（接續方式）也不同，不共用快取
+    payload = json.dumps(parts, ensure_ascii=False, sort_keys=True)
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 

@@ -1,0 +1,13 @@
+{
+  "scale": "小",
+  "needs_ui": false,
+  "needs_storage": false,
+  "needs_database": false,
+  "risks": [
+    "op 參數未涵蓋或拼寫錯誤",
+    "二元運算缺少 b 的邊界",
+    "sqrt 負數與 div 零除的例外類型",
+    "CLI 參數解析與錯誤回傳代碼"
+  ],
+  "decisions": "專案小、無 UI 無儲存，省略 UI 設計師與資料庫設計；加入需求分析師把 op 表與例外規則寫清楚，避免工程師與測試員對介面理解不一致。"
+}

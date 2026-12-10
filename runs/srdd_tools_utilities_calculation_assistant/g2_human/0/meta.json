@@ -1,0 +1,14 @@
+{
+  "task_id": "srdd_tools_utilities_calculation_assistant",
+  "group": "g2_human",
+  "seed": 0,
+  "model": "cloudflare/@cf/qwen/qwen3.8-27b",
+  "status": "ok",
+  "iterations": 1,
+  "self_tests_passed": 10,
+  "self_tests_total": 10,
+  "total_tokens": 15209,
+  "total_cost": 0.023825,
+  "total_time": 82.049,
+  "error": null
+}
