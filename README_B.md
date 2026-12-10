@@ -381,4 +381,5 @@ def run_task(task_dir: str, group: str, out_dir: str, model: str, seed: int) -> 
     - `scripts/case_study.py`、`scripts/sop_stats.py` 比較流程時，會先把角色名稱歸類（例如「產品經理」「需求分析師」都算需求分析），規則在 `common/roles.py`；引用「省略／新增的步驟」時請附上歸類規則；
     - 主模型額度用完時會換用備用金鑰（第 15 點），模型不變，不影響結果。
 21. **不能當成報告資料的**：`tasks/_dev/` 兩題（dev_todo、dev_calc）是 A 的開發測試題，不是 SRDD 題目；`runs/dev_*`、`runs/_preview/` 只能當系統示範，不可放進統計（`eval/collect.py` 請照既有規則略過）。
+22. **輸出接續再修正（B 不必改程式）**：模型被截斷後若每次都從頭重寫、而重寫本身也被截斷，`call()` 現在會保留原本較長的內容，不再用較短的重寫版取代（實測 dev_calc 曾因此只剩 14 行的 `main.py`）；接續提示也會附上前文最後一行。接續 8 次後仍被截斷的輸出**不寫入快取**，重跑時會重新呼叫，不會拿回不完整的檔案。
 
