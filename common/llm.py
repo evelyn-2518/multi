@@ -557,6 +557,16 @@ def _join_continuation(sofar: str, piece: str, piece_truncated: bool = False) ->
     head = sofar.split("\n")
     if ends_nl:
         head = head[:-1]
+    # 前文停在半行、續寫從新的一行重寫這一行（例如前文結尾 "    task"、續寫 "\n    task_id = int(x)"）：
+    # 去掉那半行。半行可能很短，所以不受下面「重疊至少 8 個字元」的限制；但續寫必須明確另起一行。
+    partial = head[-1].strip() if head and not ends_nl else ""
+    if partial and piece.lstrip(" \t").startswith("\n"):
+        first_line = next((ln for ln in lines if ln.strip()), "")
+        if first_line.strip().startswith(partial) and first_line.strip() != partial:
+            body = list(lines)
+            while body and not body[0].strip():
+                body.pop(0)
+            return "\n".join(head[:-1] + body)
     for k in range(min(8, len(head), len(lines)), 0, -1):
         tail, cand = head[-k:], lines[:k]
         if not all(a.strip() == b.strip() for a, b in zip(tail[:-1], cand[:-1])):

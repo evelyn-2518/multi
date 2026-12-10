@@ -329,3 +329,15 @@ def test_continue_hint_quotes_last_line():
     h = _continue_hint("a\n    x = foo(\n\n")
     assert h.startswith(_CONTINUE_HINT) and "    x = foo(" in h
     assert _continue_hint("") == _CONTINUE_HINT
+
+
+def test_join_continuation_short_partial_line_rewritten_on_new_line():
+    from common.llm import _join_continuation as j
+    fence = "```"
+    sofar = f"### FILE: main.py\n{fence}python\ndef f(args):\n    try:\n        task"
+    piece = f"\n        task_id = int(args[1])\n    except ValueError:\n        pass\n{fence}\n"
+    out = j(sofar, piece)
+    assert "        task\n" not in out and out.count("task_id = int(args[1])") == 1
+    assert out.startswith(f"### FILE: main.py\n{fence}python\ndef f(args):\n    try:\n        task_id")
+    # 續寫直接接在同一行（沒有換行）時照舊直接接上
+    assert j("x = foo(", "1, 2)\n").endswith("x = foo(1, 2)\n")
