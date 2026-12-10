@@ -571,6 +571,9 @@ def _join_continuation(sofar: str, piece: str, piece_truncated: bool = False) ->
     return sofar + piece   # 從中斷處（可能是行中間）直接接著寫
 
 
+_tls = threading.local()
+
+
 def _invoke(provider: str, model: str, messages: List[dict], temperature: float,
             seed: Optional[int], json_mode: bool) -> Tuple[str, int, int]:
     """依序嘗試這個供應商的金鑰；某把額度用盡就換下一把，全部用盡才丟 QuotaExhausted。"""
@@ -620,6 +623,7 @@ def _invoke_with_key(provider: str, model: str, messages: List[dict], temperatur
         piece, t_in, t_out, truncated = retrying(once, msgs, False)
         text = _join_continuation(text, piece, truncated)
         tin, tout = tin + t_in, tout + t_out
+    _tls.truncated = truncated   # 接續用完仍被截斷：call() 不寫入快取，下次重跑會重新呼叫
     if truncated:
         warnings.warn(f"{model} 輸出接續 {MAX_CONTINUATIONS} 次後仍被截斷", stacklevel=3)
     unsupported = _unsupported.get(f"{provider}/{model_id}", set())
@@ -664,10 +668,12 @@ def call(model: str, messages: list[dict], *, temperature: float = 0.7, seed: in
         cost, latency = _cost(model, tin, tout), 0.0   # 依目前價格表重算（價格表更新後快取命中也正確）
     else:
         t0 = time.time()
+        _tls.truncated = False
         text, tin, tout = _invoke(provider, model, messages, temperature, seed, json_mode)
         text = strip_think(text)
         latency = round(time.time() - t0, 3)
         cost = _cost(model, tin, tout)
+    if cached is None and not getattr(_tls, "truncated", False):
         CACHE_DIR.mkdir(parents=True, exist_ok=True)
         tmp = cache_path.with_suffix(f".{os.getpid()}.{threading.get_ident()}.tmp")
         tmp.write_text(json.dumps({"model": model, "text": text, "tokens_in": tin, "tokens_out": tout,
