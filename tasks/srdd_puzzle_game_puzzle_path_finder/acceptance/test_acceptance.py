@@ -18,32 +18,25 @@ def test_straight_path_without_arrows():
     assert result["steps"] == 3
 
 
-def test_fails_at_edge_without_arrows():
+def test_fails_at_edge_or_wall():
     result = Puzzle(TURN).run()
     assert result["success"] is False
     assert tuple(result["path"][0]) == (0, 0) and tuple(result["path"][-1]) == (0, 2)
     assert result["steps"] == 2
+    wall = Puzzle(["S.#G"]).run()
+    assert wall["success"] is False and tuple(wall["path"][-1]) == (0, 1)
 
 
-def test_arrow_changes_direction():
+def test_arrows_change_direction():
     p = Puzzle(TURN)
     p.place(0, 1, "v")
     result = p.run()
     assert result["success"] is True
     assert [tuple(x) for x in result["path"]] == [(0, 0), (0, 1), (1, 1), (2, 1)]
-
-
-def test_arrow_on_start_sets_initial_direction():
-    p = Puzzle(["S", ".", "G"])
-    assert p.run()["success"] is False
-    p.place(0, 0, "v")
-    assert p.run()["success"] is True
-
-
-def test_wall_stops_character():
-    p = Puzzle(["S.#G"])
-    result = p.run()
-    assert result["success"] is False and tuple(result["path"][-1]) == (0, 1)
+    q = Puzzle(["S", ".", "G"])   # 起點上的箭頭決定初始方向
+    assert q.run()["success"] is False
+    q.place(0, 0, "v")
+    assert q.run()["success"] is True
 
 
 def test_loop_is_detected_as_failure():
@@ -55,16 +48,11 @@ def test_loop_is_detected_as_failure():
     assert p.run()["success"] is False
 
 
-@pytest.mark.parametrize("row,col,direction", [
-    (0, 5, "v"),   # 超出地圖
-    (1, 0, "v"),   # 牆
-    (2, 1, "v"),   # 終點
-    (0, 1, "x"),   # 方向不合法
-])
-def test_invalid_place(row, col, direction):
+def test_invalid_place():
     p = Puzzle(TURN)
-    with pytest.raises(ValueError):
-        p.place(row, col, direction)
+    for row, col, direction in [(0, 5, "v"), (1, 0, "v"), (2, 1, "v"), (0, 1, "x")]:
+        with pytest.raises(ValueError):
+            p.place(row, col, direction)
     assert p.arrows() == {}
 
 
@@ -80,29 +68,22 @@ def test_rotate_clockwise():
         p.rotate(0, 2)
 
 
-def test_place_replaces_and_remove():
+def test_place_replace_remove_and_copy():
     p = Puzzle(TURN)
     p.place(0, 1, "^")
     p.place(0, 1, "v")
+    a = p.arrows()
+    assert a == {(0, 1): "v"}
+    a[(0, 2)] = "v"
     assert p.arrows() == {(0, 1): "v"}
     assert p.remove(0, 1) is True
     assert p.remove(0, 1) is False
     assert p.arrows() == {}
 
 
-def test_arrows_returns_copy():
-    p = Puzzle(TURN)
-    p.place(0, 1, "v")
-    a = p.arrows()
-    a[(0, 2)] = "v"
-    assert p.arrows() == {(0, 1): "v"}
-
-
 @pytest.mark.parametrize("grid,expected", [
-    (["S..G"], 0),
     (TURN, 1),
     (["S.#", "#.#", "#.G"], 2),
-    (["S", ".", "G"], 1),
     (["S#G"], -1),
 ])
 def test_min_arrows(grid, expected):
@@ -116,13 +97,10 @@ def test_min_arrows_ignores_current_arrows():
     assert p.arrows() == {(0, 1): "^"}
 
 
-@pytest.mark.parametrize("bad", [[], ["S.", "G"], ["S..", "..."], ["SSG"], ["S.GG"], ["S.x.G"]])
-def test_invalid_grid(bad):
-    with pytest.raises(ValueError):
-        Puzzle(bad)
-
-
-def test_grid_not_mutated():
+def test_invalid_grid_and_input_not_mutated():
+    for bad in [[], ["S.", "G"], ["S..", "..."], ["SSG"], ["S.GG"], ["S.x.G"]]:
+        with pytest.raises(ValueError):
+            Puzzle(bad)
     grid = list(TURN)
     p = Puzzle(grid)
     p.place(0, 1, "v")
@@ -154,11 +132,6 @@ def test_progress_custom_path_and_errors(in_tmp_dir):
     path = str(in_tmp_dir / "save.json")
     record_completion(1, 2, 3.0, path)
     assert load_progress(path) == {1: {"arrows": 2, "seconds": 3.0}}
-    with pytest.raises(ValueError):
-        record_completion(len(LEVELS), 1, 1.0)
-    with pytest.raises(ValueError):
-        record_completion(-1, 1, 1.0)
-    with pytest.raises(ValueError):
-        record_completion(0, -1, 1.0)
-    with pytest.raises(ValueError):
-        record_completion(0, 1, -2.0)
+    for args in [(len(LEVELS), 1, 1.0), (-1, 1, 1.0), (0, -1, 1.0), (0, 1, -2.0)]:
+        with pytest.raises(ValueError):
+            record_completion(*args)

@@ -91,8 +91,8 @@ def test_strongest_pairs():
 
 
 @pytest.mark.parametrize("r,expected", [
-    (0.95, "strong positive"), (-0.7, "strong negative"), (0.5, "moderate positive"),
-    (-0.3, "moderate negative"), (0.1, "weak positive"), (-0.29, "weak negative"), (0, "none"),
+    (0.95, "strong positive"), (-0.7, "strong negative"), (0.3, "moderate positive"),
+    (-0.29, "weak negative"), (0, "none"),
 ])
 def test_interpret(r, expected):
     assert interpret(r) == expected

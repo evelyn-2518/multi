@@ -70,12 +70,15 @@ def test_invalid_direction():
         Game(["P.E"]).move("north")
 
 
-@pytest.mark.parametrize("bad", [
-    [], ["P.E", "..."[:2]], ["P..", "..."], ["PPE"], ["P.EE"], ["P.X.E"],
+@pytest.mark.parametrize("bads", [
+    [[], ["P.E", ".."]],          # 空關卡、各列不等長
+    [["P..", "..."], ["PPE"], ["P.EE"]],   # P、E 數量不對
+    [["P.X.E"]],                  # 不合法字元
 ])
-def test_invalid_levels(bad):
-    with pytest.raises(ValueError):
-        Game(bad)
+def test_invalid_levels(bads):
+    for bad in bads:
+        with pytest.raises(ValueError):
+            Game(bad)
 
 
 def test_level_not_mutated_and_reset():
