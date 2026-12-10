@@ -47,6 +47,7 @@ _CONTINUE_HINT = ("你的輸出因長度限制被截斷了。請從中斷處直�
 MAX_ATTEMPTS = 5
 MIN_429_WAIT_S = 20
 MAX_BACKOFF_S = 120
+MAX_WAIT_S = 300   # 429 建議等待超過這個秒數（例如每日額度）就不等了，視為額度用盡
 
 OPENAI_COMPAT = {
     "groq": ("https://api.groq.com/openai/v1", "GROQ_API_KEY"),
@@ -115,8 +116,13 @@ class _CallError(Exception):
         return self.is_rate_limit and bool(_DAILY_RE.search(str(self)))
 
     @property
+    def long_wait(self) -> bool:
+        return self.is_rate_limit and (self.retry_after or 0) > MAX_WAIT_S
+
+    @property
     def looks_quota(self) -> bool:
-        return self.is_rate_limit and bool(_DAILY_RE.search(str(self)) or _QUOTA_RE.search(str(self)))
+        return self.is_rate_limit and (bool(_DAILY_RE.search(str(self)) or _QUOTA_RE.search(str(self)))
+                                       or self.long_wait)
 
 
 # ---------------------------------------------------------------- 供應商分派
@@ -461,10 +467,12 @@ def _call_openai_compat(provider: str, model_id: str, messages: List[dict], temp
 def _wait(rs: RetryCallState) -> float:
     exc = rs.outcome.exception() if rs.outcome else None
     backoff = min(MAX_BACKOFF_S, 2 ** rs.attempt_number)
+    if isinstance(exc, _CallError) and exc.looks_daily:
+        return MIN_429_WAIT_S   # 每日額度：只短暫等一下再確認一次，不照 Retry-After 等好幾小時
     if isinstance(exc, _CallError) and exc.is_rate_limit:
-        return max(MIN_429_WAIT_S, exc.retry_after or 0, backoff)
+        return min(MAX_WAIT_S, max(MIN_429_WAIT_S, exc.retry_after or 0, backoff))
     if isinstance(exc, _CallError) and exc.retry_after:
-        return max(exc.retry_after, backoff)
+        return min(MAX_WAIT_S, max(exc.retry_after, backoff))
     return backoff
 
 
@@ -473,6 +481,8 @@ def _stop(rs: RetryCallState) -> bool:
         return True
     exc = rs.outcome.exception() if rs.outcome else None
     # 明確是「每日」額度、或請求過大：重試一次仍失敗就停，不浪費時間
+    if isinstance(exc, _CallError) and exc.long_wait:
+        return True   # 要等超過 MAX_WAIT_S：不重試，直接換金鑰或丟 QuotaExhausted
     return isinstance(exc, _CallError) and (exc.looks_daily or exc.too_large) and rs.attempt_number >= 2
 
 

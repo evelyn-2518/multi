@@ -258,3 +258,36 @@ def test_join_continuation_full_restart_replaces_file():
     out = j(sofar, piece)
     assert out == f"### FILE: test_main.py\n{fence}python\nimport sys\nimport json\n# 重寫\ndef test_a():\n    assert 1\n{fence}\n"
     assert out.count("import sys") == 1
+
+
+def test_rate_limit_waits_are_capped(monkeypatch, tmp_path):
+    import pytest
+    llm = _keys_env(monkeypatch, tmp_path, {"GROQ_API_KEY": "a", "GROQ_API_KEY2": "b"})
+    waits = []
+    import tenacity
+    monkeypatch.setattr(tenacity.nap, "sleep", lambda s: waits.append(s))
+    used = []
+
+    def fake(provider, model_id, msgs, temperature, seed, jm, key_index=0):
+        used.append(key_index)
+        if key_index == 0:   # 沒寫 per day，但要等 2 小時：視為額度用盡，不等、直接換第 2 把
+            raise llm._CallError("429: Rate limit reached", status=429, retry_after=7200, retryable=True)
+        return ("ok", 1, 1, False)
+
+    monkeypatch.setattr(llm, "_call_openai_compat", fake)
+    with pytest.warns(UserWarning, match="改用第 2 把"):
+        assert llm._invoke("groq", "groq/m", [{"role": "user", "content": "q"}], 0.7, 0, False)[0] == "ok"
+    assert used == [0, 1] and waits == []
+
+
+def test_wait_values():
+    from types import SimpleNamespace
+    from common import llm
+
+    def rs(exc, n=1):
+        return SimpleNamespace(attempt_number=n, outcome=SimpleNamespace(exception=lambda: exc))
+    E = llm._CallError
+    assert llm._wait(rs(E("429 tokens per day (TPD)", status=429, retry_after=5000))) == llm.MIN_429_WAIT_S
+    assert llm._wait(rs(E("429", status=429, retry_after=250))) == 250
+    assert llm._wait(rs(E("429", status=429, retry_after=3))) == llm.MIN_429_WAIT_S
+    assert llm._wait(rs(E("503", retry_after=9999))) == llm.MAX_WAIT_S
