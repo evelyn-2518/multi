@@ -22,10 +22,16 @@ def test_first_matching_category_wins():
     assert Categorizer().categorize("coffee on the train") == "food"
 
 
-def test_custom_category_and_keyword():
+def test_custom_category():
     c = Categorizer()
     c.add_category("health", ["pharmacy", "doctor"])
     assert c.categorize("Pharmacy - vitamins") == "health"
+    assert c.categorize("lunch at pharmacy") == "food"   # 預設類別排在自訂類別之前
+
+
+def test_add_keyword():
+    c = Categorizer()
+    c.add_category("health", ["pharmacy"])
     c.add_keyword("health", "gym")
     assert c.categorize("Gym membership") == "health"
     c.add_keyword("food", "bakery")

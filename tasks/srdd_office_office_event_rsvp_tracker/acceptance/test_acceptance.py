@@ -74,13 +74,22 @@ def test_respond_errors():
         respond(99, "a@x.com", "yes")
 
 
-def test_reminders_and_remove_guest():
+def test_pending_reminders():
     eid = create_event("Party", "2026-12-20")
     for e in ["c@x.com", "a@x.com", "b@x.com", "d@x.com"]:
         invite(eid, e)
     respond(eid, "a@x.com", "yes")
     respond(eid, "b@x.com", "maybe")
-    assert pending_reminders(eid) == ["b@x.com", "c@x.com", "d@x.com"]
+    respond(eid, "d@x.com", "no")
+    assert pending_reminders(eid) == ["b@x.com", "c@x.com"]
+
+
+def test_remove_guest():
+    eid = create_event("Party", "2026-12-20")
+    for e in ["c@x.com", "b@x.com", "d@x.com"]:
+        invite(eid, e)
+    with pytest.raises(KeyError):
+        remove_guest(99, "c@x.com")
     assert remove_guest(eid, "C@x.com") is True
     assert remove_guest(eid, "c@x.com") is False
     assert pending_reminders(eid) == ["b@x.com", "d@x.com"]
