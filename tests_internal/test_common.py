@@ -381,3 +381,17 @@ def test_continuation_requests_stay_small(monkeypatch):
     text, _, _ = llm._invoke_with_key("groq", "groq/m", [{"role": "user", "content": "go"}], 0, 0, False, 0)
     assert n["i"] == 6 and "v1_0 = 0" in text and "v6_299 = 299" in text    # 拼接仍用完整內容
     assert max(sizes) <= 2000 + 200
+
+
+def test_cloudflare_provider(monkeypatch):
+    from common import llm
+    from common.config import family_of
+    m = "cloudflare/@cf/qwen/qwen3.8-27b"
+    assert llm.provider_of(m) == "cloudflare"
+    assert llm._strip_prefix(m, "cloudflare") == "@cf/qwen/qwen3.8-27b"
+    assert family_of(m) == "Qwen"
+    assert llm.price_of(m) == llm.price_of("groq/qwen/qwen3.8-27b")
+    monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID2", "acc2")
+    assert llm._cloudflare_base_url("k-test", 1).endswith("/accounts/acc2/ai/v1")
+    quota = llm._CallError("429: you have used up your daily free allocation of 10,000 neurons", status=429)
+    assert quota.looks_quota

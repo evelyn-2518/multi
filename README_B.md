@@ -421,3 +421,8 @@ def run_task(task_dir: str, group: str, out_dir: str, model: str, seed: int) -> 
     - B 接著跑 `run_all` 的同時，可以先對**已完成**的 run 做 B6（隱藏驗收、可執行性、`collect`）與 B8（SOP 評分）；`collect` 與 `sop_judge` 都要支援增量（只處理有 `meta.json`、且還沒算過的 run），之後再跑一次就會補上新完成的 run。正在執行中的 run（資料夾還沒有 `meta.json`）一律略過。
     - 額度注意：評分的 GPT-OSS（Groq）與主模型 Qwen 是不同模型，各自計算每日額度；**評分 3（Muse Ember）與 g3 的審核 2（Nemotron）都走 OpenRouter，共用每天約 50 次**，同一天又跑 g3 又評分時，先讓實驗用，評分隔天再補。
     - **任何時候中斷（額度用完、`--max-calls` 停止、手動停止）都要把結果推上 GitHub**：`git add runs/srdd_*`（評分結果另外加 `results/`），commit 後 `git pull --rebase` 再 `git push`，讓另一台電腦知道進度、不會重跑。
+28. **主模型多了一個免費來源，可以同時跑兩個 `run_all`（2026-12-11）**：
+    - 同一個主模型 Qwen3.8 27B 也可以由 Cloudflare Workers AI 提供：`--model cloudflare/@cf/qwen/qwen3.8-27b`；金鑰放 `.env` 的 `CLOUDFLARE_API_KEY`、`CLOUDFLARE_API_KEY2`…（帳戶 ID 會自動查詢），每把每天約 1 萬 neurons，大約一題小型題。
+    - **同一題的三組一定用同一個主模型**：某題已有組別用別的 `--model` 跑完時，`run_all` 會印出「略過這一題」，不會混用。
+    - 每個組合執行時會上鎖（`runs/.locks/`，不進 git），所以同一台電腦可以同時開兩個 `run_all`（例如一個用 Groq、一個用 Cloudflare，各給不同的 `--tasks`），另一個程式正在跑的組合會顯示「[略過] 另一個程式正在跑」。不同電腦之間沒有鎖，仍照第 24 點：先 `git pull` 再跑，停下就推上去。
+    - 評估、評分、分析都照 `meta.json` 的結果處理即可，不需要依主模型來源分開。

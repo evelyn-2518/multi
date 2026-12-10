@@ -96,7 +96,30 @@ OPENAI_COMPAT = {
     "groq": ("https://api.groq.com/openai/v1", "GROQ_API_KEY"),
     "openrouter": ("https://openrouter.ai/api/v1", "OPENROUTER_API_KEY"),
     "ollama": ("http://localhost:11434/v1", None),
+    # Cloudflare Workers AI：網址含帳戶 ID，依金鑰自動查詢（見 _cloudflare_base_url）
+    "cloudflare": (None, "CLOUDFLARE_API_KEY"),
 }
+CLOUDFLARE_API = "https://api.cloudflare.com/client/v4"
+_cf_accounts: Dict[str, str] = {}
+
+
+def _cloudflare_base_url(key: str, key_index: int) -> str:
+    """Cloudflare 的 OpenAI 相容網址需要帳戶 ID：先看 CLOUDFLARE_ACCOUNT_ID（第 2 把起 CLOUDFLARE_ACCOUNT_ID2…），
+    沒設就用金鑰查詢它能用的第一個帳戶。"""
+    env = "CLOUDFLARE_ACCOUNT_ID" + (str(key_index + 1) if key_index else "")
+    acc = (os.getenv(env) or "").strip() or _cf_accounts.get(key)
+    if not acc:
+        import httpx
+        try:
+            r = httpx.get(f"{CLOUDFLARE_API}/accounts", headers={"Authorization": f"Bearer {key}"}, timeout=30)
+            res = r.json().get("result") or []
+        except Exception as e:  # noqa: BLE001
+            raise _CallError(f"Cloudflare 查詢帳戶失敗：{type(e).__name__}", retryable=True) from e
+        if not res:
+            raise _CallError(f"Cloudflare 第 {key_index + 1} 把金鑰查不到帳戶（HTTP {r.status_code}）；可在 .env 設定 {env}")
+        acc = res[0]["id"]
+    _cf_accounts[key] = acc
+    return f"{CLOUDFLARE_API}/accounts/{acc}/ai/v1"
 
 # 備用金鑰：GROQ_API_KEY 之外，可再設 GROQ_API_KEY2（或 GROQ_API_KEY_2）…；
 # 某把金鑰的某個模型回報每日／額度用盡時，改用下一把，並記錄 KEY_COOLDOWN_S 秒內不再先試它。
@@ -111,6 +134,8 @@ PRICE_DATE = "2026-12-10"
 PRICES: Dict[str, Tuple[float, float]] = {
     # 主模型。Groq 官方模型表（Preview Models）：https://console.groq.com/docs/models
     "groq/qwen/qwen3.8-27b": (0.80, 4.00),
+    # 同一個主模型改由 Cloudflare 提供時，等價成本沿用同一個價格，各題成本才能直接比較
+    "cloudflare/@cf/qwen/qwen3.8-27b": (0.80, 4.00),
     # 評分 1。Groq 官方模型表（Production Models）：https://console.groq.com/docs/models
     "groq/openai/gpt-oss-120b": (0.33, 0.71),
     # 審核 1。Google 官方價格頁（Paid tier, Standard）：https://ai.google.dev/gemini-api/docs/pricing
@@ -126,6 +151,7 @@ PRICES: Dict[str, Tuple[float, float]] = {
 
 _DAILY_RE = re.compile(r"per[\s_-]?day|\brpd\b|\btpd\b|daily", re.IGNORECASE)
 _QUOTA_RE = re.compile(r"quota|resource[_\s]?exhausted", re.IGNORECASE)
+_CF_QUOTA_RE = re.compile(r"neurons|daily free allocation|\b4006\b", re.IGNORECASE)
 
 
 class QuotaExhausted(Exception):
@@ -178,10 +204,10 @@ def provider_of(model: str) -> str:
         raise ValueError("模型名稱為空：請在 .env 設定 MAIN_MODEL / REVIEWER_MODELS / JUDGE_MODELS")
     if model.startswith("gemini-"):
         return "gemini"
-    for p in ("groq", "openrouter", "ollama"):
+    for p in ("groq", "openrouter", "ollama", "cloudflare"):
         if model.startswith(p + "/"):
             return p
-    raise ValueError(f"不支援的模型前綴：{model!r}（只允許 gemini- / groq/ / openrouter/ / ollama/）")
+    raise ValueError(f"不支援的模型前綴：{model!r}（只允許 gemini- / groq/ / openrouter/ / ollama/ / cloudflare/）")
 
 
 def _strip_prefix(model: str, provider: str) -> str:
@@ -436,8 +462,10 @@ def _call_openai_compat(provider: str, model_id: str, messages: List[dict], temp
         if not keys:
             raise _CallError(f"未設定 {key_env}")
         timeout = OLLAMA_TIMEOUT_S if provider == "ollama" else TIMEOUT_S
-        _clients[ckey] = openai.OpenAI(base_url=base_url, api_key=keys[min(key_index, len(keys) - 1)],
-                                       timeout=timeout, max_retries=0)
+        key = keys[min(key_index, len(keys) - 1)]
+        if provider == "cloudflare":
+            base_url = _cloudflare_base_url(key, min(key_index, len(keys) - 1))
+        _clients[ckey] = openai.OpenAI(base_url=base_url, api_key=key, timeout=timeout, max_retries=0)
     client = _clients[ckey]
     unsupported = _unsupported.setdefault(f"{provider}/{model_id}", set())
     qwen = _is_qwen(model_id)
@@ -459,6 +487,8 @@ def _call_openai_compat(provider: str, model_id: str, messages: List[dict], temp
             # Qwen3 關閉思考模式：Groq 用 reasoning_effort=none；其他端點（或 Groq 不接受時）用 /no_think
             if provider == "groq" and "reasoning" not in unsupported:
                 kwargs["extra_body"] = {"reasoning_effort": "none"}
+            elif provider == "cloudflare":
+                kwargs["extra_body"] = {"chat_template_kwargs": {"enable_thinking": False}}
             else:
                 for m in reversed(msgs):
                     if m["role"] == "user":
@@ -495,6 +525,8 @@ def _call_openai_compat(provider: str, model_id: str, messages: List[dict], temp
             raise _CallError(f"{code}: {e.message}（請求超過供應商每分鐘 token 上限；若持續發生請調低 "
                              f"MAX_OUTPUT_TOKENS_{provider.upper()} 或縮短輸入）",
                              status=None, retry_after=60, retryable=True, too_large=True) from e
+        if provider == "cloudflare" and _CF_QUOTA_RE.search(str(e.message)):
+            code = 429   # Cloudflare 每日免費 neurons 用完（錯誤碼不一定是 429）：當成每日額度用盡，換下一把金鑰
         raise _CallError(f"{code}: {e.message}", status=code, retry_after=ra,
                          retryable=code in (408, 409, 429) or code >= 500) from e
     except (openai.APITimeoutError, openai.APIConnectionError) as e:

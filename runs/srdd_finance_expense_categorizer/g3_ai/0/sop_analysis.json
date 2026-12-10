@@ -1,0 +1,13 @@
+{
+  "scale": "小",
+  "needs_ui": false,
+  "needs_storage": false,
+  "needs_database": false,
+  "risks": [
+    "類別順序與關鍵字比對順序錯誤",
+    "修改類別時影響 DEFAULT_CATEGORIES 或傳入 dict",
+    "add_category 與 add_keyword 的例外條件漏處理",
+    "summary 的金額四捨五入與 top_category 的平手處理錯誤"
+  ],
+  "decisions": "純邏輯 CLI 工具，無 UI、無持久化、無資料庫；省略 UI 設計、資料庫設計與部署相關角色。加入「測試員」角色產出 pytest 測試，並由工程師負責修正測試失敗。"
+}

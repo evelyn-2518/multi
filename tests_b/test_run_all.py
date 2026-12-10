@@ -84,3 +84,25 @@ def test_g1_skipped_when_not_implemented(fake_runs, monkeypatch, capsys):
     run_all.main(["--tasks", tid, "--workers", "1"])
     assert [g for _, g in fake_runs] == ["g2_human", "g3_ai"]
     assert "略過 g1" in capsys.readouterr().out
+
+
+def test_job_locked_by_another_process_is_skipped(fake_runs, capsys):
+    job = run_all.build_plan(run_all.list_tasks()[:1], ["g2_human"], [0])[0]
+    with run_all._job_lock(job["out_dir"]) as got:
+        assert got
+        assert run_all.run_job(job, "m") == {"status": run_all.LOCKED}   # 鎖被持有：不執行
+    assert fake_runs == []
+    assert run_all.run_job(job, "m")["status"] == "ok"                     # 鎖釋放後可以執行
+    assert run_all.run_job(job, "m") == {"status": run_all.SKIPPED}        # 已有 meta.json：不重跑
+
+
+def test_task_with_other_model_is_skipped(fake_runs, capsys):
+    task = run_all.list_tasks()[0]
+    out = run_all.out_dir_for(task, "g1_nosop", 0)
+    out.mkdir(parents=True)
+    (out / "meta.json").write_text(json.dumps({"status": "ok", "model": "groq/qwen/qwen3.8-27b"}), encoding="utf-8")
+    run_all.main(["--tasks", task.name, "--workers", "1", "--model", "cloudflare/@cf/qwen/qwen3.8-27b"])
+    assert fake_runs == []
+    assert "略過這一題" in capsys.readouterr().out
+    run_all.main(["--tasks", task.name, "--workers", "1", "--model", "groq/qwen/qwen3.8-27b"])
+    assert [g for _, g in fake_runs] == ["g2_human", "g3_ai"]

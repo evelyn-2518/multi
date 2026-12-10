@@ -38,6 +38,7 @@ RPM_LIMITS: Dict[str, int] = {
     "gemini": _int("RPM_GEMINI", 10),
     "groq": _int("RPM_GROQ", 25),
     "openrouter": _int("RPM_OPENROUTER", 15),
+    "cloudflare": _int("RPM_CLOUDFLARE", 30),
 }
 
 CACHE_DIR: Path = ROOT / ".cache"
@@ -54,7 +55,7 @@ _FAMILY_PATTERNS = [
     (re.compile(r"mistral"), "Mistral"),
     (re.compile(r"muse|llama"), "Meta"),
 ]
-_PROVIDER_PREFIXES = ("groq/", "openrouter/", "ollama/")
+_PROVIDER_PREFIXES = ("groq/", "openrouter/", "ollama/", "cloudflare/")
 
 
 def family_of(model: str) -> Optional[str]:

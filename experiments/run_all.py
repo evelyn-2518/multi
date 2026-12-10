@@ -11,6 +11,8 @@
 - g1 → baseline.no_sop.run_nosop；g2、g3 → executor.run.run_task。g1 尚未實作時自動略過 g1，之後再跑同一指令即可補上。
 - 收到 QuotaExhausted：停止派新工作、等手上的工作結束後正常結束（exit 0），明天再執行同一指令即可續跑。
 - --max-calls N：本次累計 API 呼叫數（不含快取命中）達到 N 就停止派工，保留額度給評分。
+- 每個組合執行時持有 runs/.locks/ 下的檔案鎖：可以同時開兩個 run_all（例如不同供應商跑不同題目），
+  另一個程式正在跑的組合會跳過，不會互相覆蓋；程式結束（含當機）鎖就自動釋放。
 """
 from __future__ import annotations
 
@@ -19,7 +21,9 @@ import json
 import logging
 import re
 import sys
+import os
 from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
+from contextlib import contextmanager
 from pathlib import Path
 from typing import List, Optional
 
@@ -80,6 +84,20 @@ def build_plan(tasks: List[Path], groups: List[str], seeds: List[int]) -> List[d
     return plan
 
 
+def task_models(plan: List[dict]) -> dict:
+    """每題已完成組合用的主模型：{task_id: {model, ...}}。"""
+    used: dict = {}
+    for j in plan:
+        if j["done"]:
+            try:
+                m = json.loads((Path(j["out_dir"]) / "meta.json").read_text(encoding="utf-8")).get("model")
+            except (OSError, ValueError):
+                m = None
+            if m:
+                used.setdefault(j["task_id"], set()).add(m)
+    return used
+
+
 def g1_available() -> bool:
     try:
         from baseline.no_sop import run_nosop  # noqa: F401
@@ -101,6 +119,57 @@ def run_one(task_dir: str, group: str, seed: int, out_dir: str, model: str) -> d
         return run_nosop(task_dir, out_dir, model, seed)
     from executor.run import run_task
     return run_task(task_dir, group, out_dir, model, seed)
+
+
+LOCKED = "locked"   # 另一個程式正在跑這個組合
+SKIPPED = "skipped"  # 等鎖期間已被別的程式跑完
+
+
+@contextmanager
+def _job_lock(out_dir: str):
+    """非阻塞的檔案鎖：拿到回傳 True；別的程式正持有就回傳 False。行程結束時作業系統會自動釋放。"""
+    out = Path(out_dir)
+    lock_dir = RUNS_DIR / ".locks"
+    lock_dir.mkdir(parents=True, exist_ok=True)
+    name = "__".join(out.parts[-3:]) + ".lock"
+    f = open(lock_dir / name, "a+b")
+    got = False
+    try:
+        try:
+            if os.name == "nt":
+                import msvcrt
+                f.seek(0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            got = True
+        except OSError:
+            got = False
+        yield got
+    finally:
+        if got:
+            try:
+                if os.name == "nt":
+                    import msvcrt
+                    f.seek(0)
+                    msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+                else:
+                    import fcntl
+                    fcntl.flock(f.fileno(), fcntl.LOCK_UN)
+            except OSError:
+                pass
+        f.close()
+
+
+def run_job(job: dict, model: str, force: bool = False) -> dict:
+    """取得這個組合的鎖再執行；別的程式正在跑就回傳 {"status": LOCKED}，已被跑完就回傳 {"status": SKIPPED}。"""
+    with _job_lock(job["out_dir"]) as got:
+        if not got:
+            return {"status": LOCKED}
+        if not force and (Path(job["out_dir"]) / "meta.json").exists():
+            return {"status": SKIPPED}
+        return run_one(job["task_dir"], job["group"], job["seed"], job["out_dir"], model)
 
 
 def api_calls(out_dir: str) -> int:
@@ -125,6 +194,10 @@ class _Progress:
         self.status = {}
 
     def record(self, job: dict, meta: dict) -> None:
+        if meta.get("status") in (LOCKED, SKIPPED):
+            why = "另一個程式正在跑" if meta["status"] == LOCKED else "已由另一個程式跑完"
+            print(f"[略過] {job['task_id']} {job['group']} seed={job['seed']}：{why}", flush=True)
+            return
         self.done += 1
         self.cost += float(meta.get("total_cost") or 0)
         self.calls += api_calls(job["out_dir"])
@@ -135,7 +208,7 @@ class _Progress:
               f"｜累計 cost ${self.cost:.4f}、API 呼叫 {self.calls}", flush=True)
 
 
-def execute(jobs: List[dict], model: str, workers: int, max_calls: Optional[int]) -> int:
+def execute(jobs: List[dict], model: str, workers: int, max_calls: Optional[int], force: bool = False) -> int:
     prog = _Progress(len(jobs))
     quota_hit: Optional[str] = None
     stop_reason: Optional[str] = None
@@ -153,7 +226,7 @@ def execute(jobs: List[dict], model: str, workers: int, max_calls: Optional[int]
             if should_stop():
                 break
             try:
-                meta = run_one(job["task_dir"], job["group"], job["seed"], job["out_dir"], model)
+                meta = run_job(job, model, force)
             except QuotaExhausted as e:
                 quota_hit = str(e)
                 continue
@@ -166,7 +239,7 @@ def execute(jobs: List[dict], model: str, workers: int, max_calls: Optional[int]
             while pending or running:
                 while pending and len(running) < workers and not should_stop():
                     job = pending.pop(0)
-                    fut = pool.submit(run_one, job["task_dir"], job["group"], job["seed"], job["out_dir"], model)
+                    fut = pool.submit(run_job, job, model, force)
                     running[fut] = job
                 if not running:
                     break
@@ -203,7 +276,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--groups", default=",".join(ALL_GROUPS), help="以逗號分隔，預設 g1_nosop,g2_human,g3_ai")
     ap.add_argument("--seeds", default="0", help="以逗號分隔，預設 0")
     ap.add_argument("--workers", type=int, default=2, help="同時執行的組合數（免費方案限速，可降到 1）")
-    ap.add_argument("--model", default=config.MAIN_MODEL)
+    ap.add_argument("--model", default=config.MAIN_MODEL,
+                    help="主模型；例如 cloudflare/@cf/qwen/qwen3.8-27b（同一個模型改由 Cloudflare 提供）。"
+                         "同一題的三組要用同一個供應商")
     ap.add_argument("--force", action="store_true", help="已有 meta.json 也重跑")
     ap.add_argument("--dry-run", action="store_true", help="只列出組合與完成狀態")
     ap.add_argument("--max-calls", type=int, default=None, help="本次 API 呼叫數達到 N 就停止派工")
@@ -222,6 +297,12 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     plan = build_plan(tasks, groups, seeds)
     jobs = [j for j in plan if args.force or not j["done"]]
+    # 同一題的三組必須用同一個主模型（同一個供應商）：已有組別用別的主模型跑完的題目，本次不跑
+    other = {t: ms for t, ms in task_models(plan).items() if ms - {args.model}}
+    if other and not args.force:
+        for t, ms in sorted(other.items()):
+            print(f"注意：{t} 已有組別用 {', '.join(sorted(ms))} 跑完，本次（{args.model}）略過這一題", flush=True)
+        jobs = [j for j in jobs if j["task_id"] not in other]
 
     print(f"題目 {len(tasks)} 題 × 組別 {groups} × seed {seeds}：共 {len(plan)} 個組合，"
           f"已完成 {len(plan) - len(jobs) if not args.force else 0}，本次要跑 {len(jobs)}", flush=True)
@@ -236,7 +317,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
     if args.workers <= 1:
         _init_worker()
-    return execute(jobs, args.model, args.workers, args.max_calls)
+    return execute(jobs, args.model, args.workers, args.max_calls, args.force)
 
 
 if __name__ == "__main__":
