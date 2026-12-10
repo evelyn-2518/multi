@@ -308,3 +308,24 @@ def test_join_continuation_rewrite_with_changed_imports():
     assert j(sofar, " main.g() == 2\n" + fence + "\n").endswith("assert main.g() == 2\n" + fence + "\n")
     # 續寫剛好以不同的 import 開頭也不算重寫
     assert "import json" in j(sofar + "\n", "import os\n" + fence + "\n")
+
+
+def test_join_continuation_truncated_shorter_rewrite_is_dropped():
+    from common.llm import _join_continuation as j
+    fence = "```"
+    sofar = (f"### FILE: main.py\n{fence}python\nimport sys\n\ndef evaluate(expr):\n    tokens = []\n"
+             "    i = 0\n    while i < len(expr):\n        if expr[i].isspace():\n            i += 1\n"
+             "            continue\n        if expr[i].isdigit():\n            tokens.append(expr[i])\n        i +=")
+    # 實際遇到：續寫又從頭重寫，重寫本身也被截斷且比較短 → 保留原本較長的內容
+    piece = f"### FILE: main.py\n{fence}python\nimport sys\n\ndef evaluate(expr: str) -> float:\n    if not expr"
+    assert j(sofar, piece, True) == sofar
+    # 重寫完整（沒被截斷）時仍以重寫取代
+    done = f"### FILE: main.py\n{fence}python\nimport sys\n\ndef evaluate(expr):\n    return 0.0\n{fence}\n"
+    assert j(sofar, done, False).count("import sys") == 1 and "return 0.0" in j(sofar, done, False)
+
+
+def test_continue_hint_quotes_last_line():
+    from common.llm import _continue_hint, _CONTINUE_HINT
+    h = _continue_hint("a\n    x = foo(\n\n")
+    assert h.startswith(_CONTINUE_HINT) and "    x = foo(" in h
+    assert _continue_hint("") == _CONTINUE_HINT

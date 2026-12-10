@@ -44,6 +44,16 @@ def _max_output_tokens(provider: str) -> Optional[int]:
 
 _CONTINUE_HINT = ("你的輸出因長度限制被截斷了。請從中斷處直接接著輸出剩下的內容：不要重複已輸出的部分，"
                   "不要重新開始，不要加任何說明。")
+
+
+def _continue_hint(text: str) -> str:
+    """接續提示，附上前文最後一行，讓模型從那裡接著寫而不是從頭重寫。"""
+    last = next((ln for ln in reversed(text.split("\n")) if ln.strip()), "")
+    if not last:
+        return _CONTINUE_HINT
+    return _CONTINUE_HINT + f"\n已輸出內容的最後一行是：\n{last[-200:]}\n請緊接在這一行之後繼續（若這行只寫了一半，從斷掉的地方補完）。"
+
+
 MAX_ATTEMPTS = 5
 MIN_429_WAIT_S = 20
 MAX_BACKOFF_S = 120
@@ -518,12 +528,14 @@ def _is_rewrite(body: str, piece: str, restarted: bool) -> bool:
     return bool(_FILE_START_RE.match(p[0]))
 
 
-def _join_continuation(sofar: str, piece: str) -> str:
+def _join_continuation(sofar: str, piece: str, piece_truncated: bool = False) -> str:
     """接上續寫內容。模型續寫時常會：重新輸出 `### FILE:` 標頭與 ```lang 開頭、或重寫前文最後幾行（含被截斷的半行）。
 
     1. 前文停在未收尾的 code block 時，去掉續寫開頭的檔案標頭與「非收尾」的 fence 行；
        若續寫是把這個檔案「從頭重寫」，就以續寫取代這個檔案目前的內容。判斷方式：開頭兩行非空白內容與檔案開頭相同，
        或第一行相同且是典型的檔案開頭（import／from／#!／docstring／Markdown 標題），模型重寫時後面幾行常會略有不同；
+       但重寫本身也被截斷、且比目前內容短時，丟掉這段重寫、保留目前內容（否則每次接續都重寫又被截斷，
+       檔案會越來越短，實際遇到過最後只剩 14 行）；
     2. 去掉續寫開頭與前文結尾重疊的行（最後一行可能只寫了一半，用前綴比對）。
     """
     open_fence = sum(1 for ln in sofar.split("\n") if ln.strip().startswith("```")) % 2 == 1
@@ -536,8 +548,11 @@ def _join_continuation(sofar: str, piece: str) -> str:
             lines.pop(0)
     if open_fence:
         body_start = _open_block_start(sofar)
-        if _is_rewrite(sofar[body_start:], "\n".join(lines), restarted):
-            return sofar[:body_start] + "\n".join(lines)
+        new_body = "\n".join(lines)
+        if _is_rewrite(sofar[body_start:], new_body, restarted):
+            if piece_truncated and len(new_body.strip()) < len(sofar[body_start:].strip()):
+                return sofar
+            return sofar[:body_start] + new_body
     ends_nl = sofar.endswith("\n")
     head = sofar.split("\n")
     if ends_nl:
@@ -601,9 +616,9 @@ def _invoke_with_key(provider: str, model: str, messages: List[dict], temperatur
         # 輸出被截斷：把已輸出的內容當成 assistant 訊息，請模型接著寫（續寫不用 JSON 模式，最後再擷取）
         continued += 1
         msgs = list(messages) + [{"role": "assistant", "content": text},
-                                 {"role": "user", "content": _CONTINUE_HINT}]
+                                 {"role": "user", "content": _continue_hint(text)}]
         piece, t_in, t_out, truncated = retrying(once, msgs, False)
-        text = _join_continuation(text, piece)
+        text = _join_continuation(text, piece, truncated)
         tin, tout = tin + t_in, tout + t_out
     if truncated:
         warnings.warn(f"{model} 輸出接續 {MAX_CONTINUATIONS} 次後仍被截斷", stacklevel=3)
