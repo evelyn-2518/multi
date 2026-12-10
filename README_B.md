@@ -357,3 +357,7 @@ def run_task(task_dir: str, group: str, out_dir: str, model: str, seed: int) -> 
     - 每次執行會先清掉 run 資料夾中由 A 產生的舊檔案再重跑。
     - `reviews.json` 中 `approve` 一律為 bool；審核模型輸出無法解析時記為 `approve: true` 並在 `issues` 放 `"[審核輸出無法解析為 JSON，本輪視為棄權]"`，分析審核通過率時請排除這種紀錄。
     - g3 的審核會用到 OpenRouter（審核 2），每天約 50 次的額度與評分 3 共用：一個 g3 run 約用 1–2 次（每輪 1 次，最多 2 輪）。
+12. **主模型每日 token 上限（2026-12 實測 Groq `qwen/qwen3.8-27b`）：每天 200000 tokens（TPD，輸入加輸出）**。實測一個 dev_todo 的 g3 run 約用 57000 tokens（含 SOP 生成、審核後重產、各角色與修正迴圈），**一天大約只能跑 3 個 run**；g2 和 g1 用量較少，但同樣共用這個上限。
+    - 額度用完時 Groq 回 429 並註明 `tokens per day (TPD)`，`common.llm.call()` 會判定為 `QuotaExhausted`，不會空轉重試；`run_task` 會刪掉半成品並重新拋出（見第 11 點）。B7 收到後請停止派工，隔天再續跑。
+    - **排程影響**：正式實驗的 run 數是「題數 × 3 組 × 種子數」，用這個主模型會需要好幾天。B7 規劃時請依每天約 3–4 個 g3 run 估算，或與 A 討論改用其他主模型或縮小規模。
+    - 每個 run 的用量可看 `meta.json` 的 `total_tokens`。
