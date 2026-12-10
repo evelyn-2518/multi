@@ -197,3 +197,25 @@ def test_review_tests_parsing(monkeypatch):
 def test_scale_c_config():
     from common import config
     assert config.MAX_ITER == 2 and config.REVIEW_ROUNDS == 1   # 方案 C
+
+
+def test_count_test_functions_unique():
+    src = "def test_a():\n    pass\ndef test_a():\n    pass\ndef test_b():\n    pass\n"
+    assert sop_runner.count_test_functions(src) == 2
+
+
+def test_tester_fix_reverted_when_collected_tests_drop(tmp_path, monkeypatch):
+    monkeypatch.setattr(sop_runner, "MAX_ITER", 1)
+    bad = ("import pytest\nfrom main import f\n@pytest.mark.parametrize('x', [1, 2, 3])\n"
+           "def test_f(x):\n    assert f() == 2\n")
+    fewer = ("import pytest\nfrom main import f\n@pytest.mark.parametrize('x', [1])\n"
+             "def test_f(x):\n    assert f() == 1\n")
+
+    def run_role(step, inputs, requirement, model, seed, log_path, feedback=None):
+        return {"test_main.py": bad} if step.role == "測試員" else {"main.py": "def f():\n    return 1\n"}
+
+    monkeypatch.setattr(sop_runner.role_agent, "run_role", run_role)
+    monkeypatch.setattr(sop_runner.role_agent, "review_tests", lambda *a, **k: {"test_main.py": fewer})
+    res = sop_runner.execute_sop(SOP, "需求", tmp_path, "groq/x", 0, None)
+    assert res == {"iterations": 1, "self_tests_passed": 0, "self_tests_total": 3}
+    assert (tmp_path / "tests" / "test_main.py").read_text(encoding="utf-8") == bad

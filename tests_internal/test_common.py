@@ -174,3 +174,87 @@ def test_join_continuation_cases():
     # 3. 重寫了前面完整的兩行
     a = "line1\nline2\nline3\n"
     assert j(a, "line2\nline3\nline4\n") == "line1\nline2\nline3\nline4\n"
+
+
+def _keys_env(monkeypatch, tmp_path, keys):
+    import os
+    from common import llm
+    for name in list(os.environ):
+        if name.startswith("GROQ_API_KEY"):
+            monkeypatch.delenv(name)
+    for name, v in keys.items():
+        monkeypatch.setenv(name, v)
+    monkeypatch.setattr(llm, "CACHE_DIR", tmp_path)
+    monkeypatch.setattr(llm, "_throttle", lambda p: None)
+    import tenacity
+    monkeypatch.setattr(tenacity.nap, "sleep", lambda s: None)
+    monkeypatch.setattr(llm.time, "sleep", lambda s: None)
+    return llm
+
+
+def test_api_keys_order_and_dedupe(monkeypatch, tmp_path):
+    llm = _keys_env(monkeypatch, tmp_path, {"GROQ_API_KEY": "a", "GROQ_API_KEY2": "b",
+                                           "GROQ_API_KEY_3": "c", "GROQ_API_KEY4": "a"})
+    assert llm._api_keys("groq") == ["a", "b", "c"]
+    assert llm._api_keys("ollama") == ["ollama"]
+
+
+def test_backup_key_used_after_daily_quota(monkeypatch, tmp_path):
+    import pytest
+    llm = _keys_env(monkeypatch, tmp_path, {"GROQ_API_KEY": "a", "GROQ_API_KEY2": "b"})
+    used = []
+
+    def fake(provider, model_id, msgs, temperature, seed, jm, key_index=0):
+        used.append(key_index)
+        if key_index == 0:
+            raise llm._CallError("429: Rate limit reached on tokens per day (TPD)", status=429, retryable=True)
+        return ("ok", 1, 1, False)
+
+    monkeypatch.setattr(llm, "_call_openai_compat", fake)
+    msgs = [{"role": "user", "content": "q"}]
+    with pytest.warns(UserWarning, match="改用第 2 把"):
+        assert llm._invoke("groq", "groq/m", msgs, 0.7, 0, False)[0] == "ok"
+    assert used == [0, 0, 1]                    # 第 1 把重試一次確認是每日額度，再換第 2 把
+    used.clear()
+    assert llm._invoke("groq", "groq/m", msgs, 0.7, 0, False)[0] == "ok"
+    assert used == [1]                          # 已記錄第 1 把用盡，冷卻期間直接用第 2 把
+    assert llm._key_exhausted("groq", "groq/m", 0) and not llm._key_exhausted("groq", "groq/other", 0)
+    # 額度以「模型」計：別的模型仍先試第 1 把
+
+
+def test_all_keys_exhausted_raises_quota(monkeypatch, tmp_path):
+    import pytest
+    llm = _keys_env(monkeypatch, tmp_path, {"GROQ_API_KEY": "a", "GROQ_API_KEY2": "b"})
+
+    def fake(provider, model_id, msgs, temperature, seed, jm, key_index=0):
+        raise llm._CallError("429: tokens per day (TPD) limit", status=429, retryable=True)
+
+    monkeypatch.setattr(llm, "_call_openai_compat", fake)
+    with pytest.warns(UserWarning):
+        with pytest.raises(llm.QuotaExhausted):
+            llm._invoke("groq", "groq/m", [{"role": "user", "content": "q"}], 0.7, 0, False)
+    assert llm._key_exhausted("groq", "groq/m", 0) and llm._key_exhausted("groq", "groq/m", 1)
+    assert not llm._key_exhausted("groq", "groq/other", 0)
+
+
+def test_single_key_quota_unchanged(monkeypatch, tmp_path):
+    import pytest
+    llm = _keys_env(monkeypatch, tmp_path, {"GROQ_API_KEY": "a"})
+
+    def fake(*a, **k):
+        raise llm._CallError("429: tokens per day (TPD) limit", status=429, retryable=True)
+
+    monkeypatch.setattr(llm, "_call_openai_compat", fake)
+    with pytest.raises(llm.QuotaExhausted):
+        llm._invoke("groq", "groq/m", [{"role": "user", "content": "q"}], 0.7, 0, False)
+    assert not any(tmp_path.rglob("*.exhausted"))   # 只有一把時不留紀錄，行為與以前相同
+
+
+def test_join_continuation_full_restart_replaces_file():
+    from common.llm import _join_continuation as j
+    fence = "```"
+    sofar = f"### FILE: test_main.py\n{fence}python\nimport sys\nimport json\n\ndef test_a():\n    assert 1\n\ndef test_b("
+    piece = f"### FILE: test_main.py\n{fence}python\nimport sys\nimport json\n# 重寫\ndef test_a():\n    assert 1\n{fence}\n"
+    out = j(sofar, piece)
+    assert out == f"### FILE: test_main.py\n{fence}python\nimport sys\nimport json\n# 重寫\ndef test_a():\n    assert 1\n{fence}\n"
+    assert out.count("import sys") == 1

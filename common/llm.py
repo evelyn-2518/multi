@@ -54,6 +54,11 @@ OPENAI_COMPAT = {
     "ollama": ("http://localhost:11434/v1", None),
 }
 
+# 備用金鑰：GROQ_API_KEY 之外，可再設 GROQ_API_KEY2（或 GROQ_API_KEY_2）…；
+# 某把金鑰的某個模型回報每日／額度用盡時，改用下一把，並記錄 KEY_COOLDOWN_S 秒內不再先試它。
+MAX_EXTRA_KEYS = 8
+KEY_COOLDOWN_S = 3600
+
 # 「若改用付費方案的等價成本」用的價格表：(input 每 1M tokens 美元, output 每 1M tokens 美元)。
 # 實際花費一律為 0；這裡填各家官方「付費方案」價格，開工時請依官方價格頁核對並補上 .env 實際使用的模型。
 # openrouter/<id>:free 會改查同名的非 free 版本；ollama/ 一律 0；查不到的模型記 0 並警告。
@@ -330,19 +335,58 @@ def _call_gemini(model_id: str, messages: List[dict], temperature: float,
     return text, tin, tout, truncated
 
 
+def _api_keys(provider: str) -> List[str]:
+    """這個供應商可用的金鑰（依序：主金鑰、備用金鑰 2、3…；重複的值只算一次）。不含 gemini。"""
+    key_env = OPENAI_COMPAT[provider][1]
+    if not key_env:
+        return ["ollama"]
+    names = [key_env]
+    for i in range(2, 2 + MAX_EXTRA_KEYS):
+        names += [f"{key_env}{i}", f"{key_env}_{i}"]
+    keys: List[str] = []
+    for n in names:
+        v = (os.getenv(n) or "").strip()
+        if v and v not in keys:
+            keys.append(v)
+    return keys
+
+
+def _key_mark_path(provider: str, model: str, idx: int) -> Path:
+    tag = hashlib.sha256(model.encode("utf-8")).hexdigest()[:10]
+    return CACHE_DIR / "ratelimit" / f"{provider}_{tag}_key{idx}.exhausted"
+
+
+def _key_exhausted(provider: str, model: str, idx: int) -> bool:
+    p = _key_mark_path(provider, model, idx)
+    try:
+        return time.time() - p.stat().st_mtime < KEY_COOLDOWN_S
+    except OSError:
+        return False
+
+
+def _mark_key_exhausted(provider: str, model: str, idx: int) -> None:
+    p = _key_mark_path(provider, model, idx)
+    try:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(datetime.now(timezone.utc).isoformat(), encoding="utf-8")
+    except OSError:
+        pass
+
+
 def _call_openai_compat(provider: str, model_id: str, messages: List[dict], temperature: float,
-                        seed: Optional[int], json_mode: bool) -> Tuple[str, int, int, bool]:
+                        seed: Optional[int], json_mode: bool, key_index: int = 0) -> Tuple[str, int, int, bool]:
     import openai
 
-    if provider not in _clients:
+    ckey = f"{provider}#{key_index}"
+    if ckey not in _clients:
         base_url, key_env = OPENAI_COMPAT[provider]
-        key = os.getenv(key_env) if key_env else "ollama"
-        if not key:
+        keys = _api_keys(provider)
+        if not keys:
             raise _CallError(f"未設定 {key_env}")
         timeout = OLLAMA_TIMEOUT_S if provider == "ollama" else TIMEOUT_S
-        _clients[provider] = openai.OpenAI(base_url=base_url, api_key=key,
-                                           timeout=timeout, max_retries=0)
-    client = _clients[provider]
+        _clients[ckey] = openai.OpenAI(base_url=base_url, api_key=keys[min(key_index, len(keys) - 1)],
+                                       timeout=timeout, max_retries=0)
+    client = _clients[ckey]
     unsupported = _unsupported.setdefault(f"{provider}/{model_id}", set())
     qwen = _is_qwen(model_id)
 
@@ -435,10 +479,29 @@ def _stop(rs: RetryCallState) -> bool:
 _HEADER_LINE_RE = re.compile(r"^\s*#{2,4}\s*FILE\s*:", re.IGNORECASE)
 
 
+def _open_block_start(text: str) -> int:
+    """最後一個尚未收尾的 code block 內容開始的位置（fence 行的下一行）。"""
+    pos, start, inside = 0, len(text), False
+    for ln in text.split("\n"):
+        nxt = pos + len(ln) + 1
+        if ln.strip().startswith("```"):
+            inside = not inside
+            if inside:
+                start = min(nxt, len(text))
+        pos = nxt
+    return start
+
+
+def _first_lines(text: str, n: int = 2) -> List[str]:
+    out = [ln.strip() for ln in text.split("\n") if ln.strip()][:n]
+    return out if len(out) == n else []
+
+
 def _join_continuation(sofar: str, piece: str) -> str:
     """接上續寫內容。模型續寫時常會：重新輸出 `### FILE:` 標頭與 ```lang 開頭、或重寫前文最後幾行（含被截斷的半行）。
 
     1. 前文停在未收尾的 code block 時，去掉續寫開頭的檔案標頭與「非收尾」的 fence 行；
+       若續寫是把這個檔案「從頭重寫」（開頭兩行非空白內容與檔案開頭相同），就以續寫取代這個檔案目前的內容；
     2. 去掉續寫開頭與前文結尾重疊的行（最後一行可能只寫了一半，用前綴比對）。
     """
     open_fence = sum(1 for ln in sofar.split("\n") if ln.strip().startswith("```")) % 2 == 1
@@ -449,6 +512,10 @@ def _join_continuation(sofar: str, piece: str) -> str:
                          or (lines[0].strip().startswith("```") and lines[0].strip() != "```")):
             restarted = restarted or bool(lines[0].strip())
             lines.pop(0)
+    if open_fence and restarted:
+        body_start = _open_block_start(sofar)
+        if _first_lines(sofar[body_start:]) == _first_lines("\n".join(lines)) != []:
+            return sofar[:body_start] + "\n".join(lines)
     ends_nl = sofar.endswith("\n")
     head = sofar.split("\n")
     if ends_nl:
@@ -469,12 +536,35 @@ def _join_continuation(sofar: str, piece: str) -> str:
 
 def _invoke(provider: str, model: str, messages: List[dict], temperature: float,
             seed: Optional[int], json_mode: bool) -> Tuple[str, int, int]:
+    """依序嘗試這個供應商的金鑰；某把額度用盡就換下一把，全部用盡才丟 QuotaExhausted。"""
+    n_keys = max(1, len(_api_keys(provider))) if provider in OPENAI_COMPAT else 1
+    order = [i for i in range(n_keys) if not _key_exhausted(provider, model, i)] or list(range(n_keys))
+    for pos, idx in enumerate(order):
+        try:
+            return _invoke_with_key(provider, model, messages, temperature, seed, json_mode, idx)
+        except _CallError as e:
+            if not e.looks_quota:
+                raise RuntimeError(f"LLM 呼叫失敗（{model}）：{e}") from e
+            if n_keys > 1:
+                _mark_key_exhausted(provider, model, idx)
+            if pos + 1 < len(order):
+                warnings.warn(f"{provider} 第 {idx + 1} 把金鑰的 {model} 額度用盡，改用第 {order[pos + 1] + 1} 把",
+                              stacklevel=3)
+                continue
+            raise QuotaExhausted(provider, model, str(e)[:500]) from e
+    raise AssertionError("unreachable")
+
+
+def _invoke_with_key(provider: str, model: str, messages: List[dict], temperature: float,
+                     seed: Optional[int], json_mode: bool, key_index: int) -> Tuple[str, int, int]:
     model_id = _strip_prefix(model, provider)
 
     def once(msgs: List[dict], jm: bool):
         _throttle(provider)
         if provider == "gemini":
             return _call_gemini(model_id, msgs, temperature, seed, jm)
+        if key_index:
+            return _call_openai_compat(provider, model_id, msgs, temperature, seed, jm, key_index=key_index)
         return _call_openai_compat(provider, model_id, msgs, temperature, seed, jm)
 
     retrying = Retrying(
@@ -483,27 +573,22 @@ def _invoke(provider: str, model: str, messages: List[dict], temperature: float,
         retry=retry_if_exception(lambda e: isinstance(e, _CallError) and e.retryable),
         reraise=True,
     )
-    try:
-        text, tin, tout, truncated = retrying(once, messages, json_mode)
-        continued = 0
-        while truncated and continued < MAX_CONTINUATIONS:
-            # 輸出被截斷：把已輸出的內容當成 assistant 訊息，請模型接著寫（續寫不用 JSON 模式，最後再擷取）
-            continued += 1
-            msgs = list(messages) + [{"role": "assistant", "content": text},
-                                     {"role": "user", "content": _CONTINUE_HINT}]
-            piece, t_in, t_out, truncated = retrying(once, msgs, False)
-            text = _join_continuation(text, piece)
-            tin, tout = tin + t_in, tout + t_out
-        if truncated:
-            warnings.warn(f"{model} 輸出接續 {MAX_CONTINUATIONS} 次後仍被截斷", stacklevel=3)
-        unsupported = _unsupported.get(f"{provider}/{model_id}", set())
-        if json_mode and (continued or "format" in unsupported):
-            text = extract_json(strip_think(text))
-        return text, tin, tout
-    except _CallError as e:
-        if e.looks_quota:
-            raise QuotaExhausted(provider, model, str(e)[:500]) from e
-        raise RuntimeError(f"LLM 呼叫失敗（{model}）：{e}") from e
+    text, tin, tout, truncated = retrying(once, messages, json_mode)
+    continued = 0
+    while truncated and continued < MAX_CONTINUATIONS:
+        # 輸出被截斷：把已輸出的內容當成 assistant 訊息，請模型接著寫（續寫不用 JSON 模式，最後再擷取）
+        continued += 1
+        msgs = list(messages) + [{"role": "assistant", "content": text},
+                                 {"role": "user", "content": _CONTINUE_HINT}]
+        piece, t_in, t_out, truncated = retrying(once, msgs, False)
+        text = _join_continuation(text, piece)
+        tin, tout = tin + t_in, tout + t_out
+    if truncated:
+        warnings.warn(f"{model} 輸出接續 {MAX_CONTINUATIONS} 次後仍被截斷", stacklevel=3)
+    unsupported = _unsupported.get(f"{provider}/{model_id}", set())
+    if json_mode and (continued or "format" in unsupported):
+        text = extract_json(strip_think(text))
+    return text, tin, tout
 
 
 # ---------------------------------------------------------------- 快取與 log

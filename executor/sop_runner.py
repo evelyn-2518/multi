@@ -90,7 +90,8 @@ def _trim_output(output: str) -> str:
 
 
 def count_test_functions(src: str) -> int:
-    return len(_TEST_FUNC_RE.findall(src))
+    """不重複的測試函式名稱數（同名函式重複定義時 pytest 只會收集最後一個）。"""
+    return len({m.group(0).split("def", 1)[1].split("(")[0].strip() for m in _TEST_FUNC_RE.finditer(src)})
 
 
 def accept_test_fixes(old: Dict[str, str], new: Dict[str, str]) -> Dict[str, str]:
@@ -188,11 +189,17 @@ def execute_sop(sop, requirement, workdir, model, seed, log_path) -> dict:
                 accepted = accept_test_fixes(tests, proposed)
                 if accepted:
                     _write_outputs(workdir, accepted)
-                    ok, smoke_ok, smoke_err, last_result = _run_tests(workdir)
-                    log.info("步驟 %s 測試員修正測試後：通過 %s/%s", step.id,
-                             last_result["passed"], last_result["total"])
-                    if ok:
-                        break
+                    new = _run_tests(workdir)
+                    log.info("步驟 %s 測試員修正測試後：通過 %s/%s", step.id, new[3]["passed"], new[3]["total"])
+                    if new[3]["total"] < last_result["total"]:
+                        # pytest 實際收集到的測試變少（例如參數化案例被刪）：視為刪測試，還原
+                        log.warning("步驟 %s 測試員修正後測試數減少（%s → %s），還原測試檔",
+                                    step.id, last_result["total"], new[3]["total"])
+                        _write_outputs(workdir, {n: tests[n] for n in accepted})
+                    else:
+                        ok, smoke_ok, smoke_err, last_result = new
+                        if ok:
+                            break
                 deadline.check()
 
             # 2) 仍失敗：交給 on_test_fail 指向的角色修正程式
