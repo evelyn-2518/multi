@@ -578,3 +578,7 @@ def run_task(task_dir: str, group: str, out_dir: str, model: str, seed: int) -> 
     - g3 那一輪（01:45 開始）和 g1、g2 那一輪（第 1 題 g2 起，到第 6 題 g2）是在同一台電腦上分兩個 `run_all` 同時跑的（各組合有自己的鎖），時間指標可能因此略長，報告可以註明。
     - 這兩題的 g3 審核也都是兩個審核者直接通過、沒有意見，和第 30 點的發現一致。
     - **24 個組合目前完成 23 個，只剩 B 的 Block Slide Escape g3**。B 跑完後：`git pull` → `python -m eval.collect` → `eval.sop_judge`（三個評審）→ `python -m experiments.analyze`，並更新 `results/RUN_PLAN.md`。
+33. **Phi-4-mini 評分由 A 在 A 的電腦跑（2026-12-12）**：
+    - A 的電腦有 NVIDIA RTX 4050（6 GB），實測 `ollama/phi4-mini-8k` 是 **100% GPU**，不用像 B 的電腦那樣在晚上用 CPU 慢慢跑。
+    - A 現在用 `python -m eval.sop_judge --judges ollama/phi4-mini-8k` 評目前所有的 SOP（Block Slide Escape 的 g3 還沒跑，所以先不含它），跑完把 `results/sop_scores.jsonl`、`results/sop_judge_log.jsonl` 推上來。
+    - **B 請不要同時跑 Phi-4-mini**，以免 `sop_scores.jsonl` 衝突。B 跑完 Block Slide g3 並推上來後，A 會再用同一指令補評（評分程式是增量的，只會評缺的那幾筆）。GPT-OSS 與 Muse Ember 仍由 B 負責。
