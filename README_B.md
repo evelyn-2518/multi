@@ -432,6 +432,28 @@ def run_task(task_dir: str, group: str, out_dir: str, model: str, seed: int) -> 
 ## 6. 來自 B 的通知（由 B 維護，A 只需閱讀；第 2 節共用約定不變）
 
 > 最後更新 2026-12-11。寫法與「來自 A 的通知」相同：只記「下次開工需要知道、而且會改變做法」的事。
+> 文中引用的「第 N 點」指 README_B 第 5 節「來自 A 的通知」的編號。
+
+### 給 A 的待辦（下面 14 點是背景與證據，這裡是真的需要動手的事）
+
+- [ ] **動任何東西之前先 `git pull`，然後重新 `pip install -r requirements.txt`。**
+      `requirements.txt` 多了 `httpx`（第 3 點），`experiments/run_all.py` 的行為也改過（第 14 點）。
+- [ ] **改 `.env.example` 第 16 行的 `MAX_OUTPUT_TOKENS_GROQ=900`**（刪掉或改 8000）。
+      它會把你自己在 commit 8506c3f 改好的新預設蓋回舊的壞行為；**你自己的 `.env` 也要一起改**（第 2 點）。
+- [ ] **跑實驗一律加 `--model cloudflare/@cf/qwen/qwen3.8-27b`。** Groq 免費方案實測完全不可用（第 1 點）。
+- [ ] **和 B 約好誰跑哪幾題**（各自用 `--tasks`）。`runs/.locks/` 只防同一台電腦，不防兩台（第 5 點）。
+- [ ] **決定要不要調整 SOP refine 的提示詞。** `REVIEW_ROUNDS=1` 下審核意見完全沒被採納：
+      已評的 5 題 g3，`sop.json` 與 `sop_draft.json` **位元組完全相同**，其中一題審核明確
+      `approve: false` 並提出 2 個具體問題，`sop_refine_r1` 也真的呼叫了 API（45.3 秒），
+      但模型把同一份 SOP 原封不動輸出。這會讓「多模型審核有沒有用」這個子問題沒有任何訊號（第 10 點）。
+- [ ] **建議修 `common/llm.py` 的 `_CF_QUOTA_RE`**：把 Cloudflare 的 429（排除 per-minute 之後）
+      判定為 `QuotaExhausted`。B 已在 `run_all` 外層補救，但單獨使用 `executor.run.run_task`
+      時仍會留下 `status="failed"` 的 run（第 14 點）。
+- [ ] **回覆 seed 1 要不要補。** 建議等 8 題 seed 0 全部跑完再決定；要補的話三組一起補，
+      **不可以只重跑 g3 失敗的那一個 run**（第 11 點）。
+- [ ] 知道就好，不用動手：B 的 Python 是 **3.13**（§24 寫 3.9，3.9 跑不動 pydantic v2 的 `X | None`，第 12 點）；
+      B 的評估與分析程式（`eval/`、`experiments/analyze.py`）已全部完成可用（第 6 點）；
+      目前進度 17／24（第 8 點）。
 
 1. **主模型固定用 Cloudflare；Groq 免費方案實測不可用（最重要）**
    - Groq 的 `qwen/qwen3.8-27b` 免費方案有**每分鐘輸出 token 上限（OTPM）1000**，而任何「產生程式」的呼叫預估輸出都超過它：g1 要一次寫出 `main.py` 與 `test_main.py`（實測單次需 3,816 token）、g2／g3 的工程師步驟也需 1,400 以上，請求在**預檢階段**就被退回 `429 Request too large ... on output tokens per minute (OTPM): Limit 1000, Requested N`。等待沒有用。
