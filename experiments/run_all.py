@@ -7,9 +7,15 @@
 
 - 題目順序依 tasks/TASKS.md 的表格（沒列在表上的排在後面）；外層是題目、內層是組別，
   額度中途用完時，已完成的題目三組都齊全。
-- 輸出 runs/{task_id}/{group}/{seed}；已有 meta.json 的組合直接跳過（可中斷續跑），加 --force 才重跑。
+- 輸出 runs/{task_id}/{group}/{seed}；已**成功**跑完的組合直接跳過（可中斷續跑），加 --force 才重跑。
+  status="failed" 的組合預設會重跑（加 --keep-failed 才沿用舊行為把它當成已完成）：
+  供應商的額度或連線錯誤會留下 status="failed" 的 meta.json，若當成已完成就永遠不會補跑。
 - g1 → baseline.no_sop.run_nosop；g2、g3 → executor.run.run_task。g1 尚未實作時自動略過 g1，之後再跑同一指令即可補上。
 - 收到 QuotaExhausted：停止派新工作、等手上的工作結束後正常結束（exit 0），明天再執行同一指令即可續跑。
+- 有些供應商的每日額度用盡不會被 common.llm 判定為 QuotaExhausted（實測 Cloudflare 只回
+  「429: Error code: 429」，沒有可比對的細節文字），該 run 會變成 status="failed"。本腳本會
+  從 meta 的 error 另外認出這種情況（_QUOTA_ERROR_RE），刪掉該 run 的資料夾並停止派工，
+  行為與收到 QuotaExhausted 相同。
 - --max-calls N：本次累計 API 呼叫數（不含快取命中）達到 N 就停止派工，保留額度給評分。
 - 每個組合執行時持有 runs/.locks/ 下的檔案鎖：可以同時開兩個 run_all（例如不同供應商跑不同題目），
   另一個程式正在跑的組合會跳過，不會互相覆蓋；程式結束（含當機）鎖就自動釋放。
@@ -73,14 +79,68 @@ def out_dir_for(task_dir: Path, group: str, seed: int) -> Path:
     return RUNS_DIR / _task_id(task_dir) / group / str(seed)
 
 
-def build_plan(tasks: List[Path], groups: List[str], seeds: List[int]) -> List[dict]:
+# 供應商每日額度用盡、但 common.llm 沒判定成 QuotaExhausted 時的訊息特徵。
+# Cloudflare 額度用盡只回「429: Error code: 429」（沒有任何細節文字）；Groq 的每日上限會寫 TPD。
+_QUOTA_ERROR_RE = re.compile(
+    r"quotaexhausted|tokens per day|\bTPD\b|daily free allocation|neurons|\b4006\b"
+    r"|429:\s*Error code:\s*429",
+    re.IGNORECASE)
+
+# 每分鐘限流不是每日額度用盡：等一下就能繼續，不該停止派工。
+# Groq 的 OTPM／ITPM 錯誤也以「429: Error code: 429 - ...」開頭，必須先排除，
+# 否則會被上面的 bare-429 規則誤判（實測 Groq OTPM 訊息：
+# "429: Error code: 429 - Request too large ... on output tokens per minute (OTPM): Limit 1000"）。
+_RATE_LIMIT_RE = re.compile(
+    r"per minute|\bOTPM\b|\bITPM\b|\bRPM\b|requests per|retry[- ]after",
+    re.IGNORECASE)
+
+
+def run_status(out_dir) -> Optional[str]:
+    """已存在的 meta.json 的 status；沒有 meta.json 回 None。"""
+    try:
+        return json.loads((Path(out_dir) / "meta.json").read_text(encoding="utf-8")).get("status")
+    except (OSError, ValueError):
+        return None
+
+
+def is_done(out_dir, keep_failed: bool = False) -> bool:
+    """這個組合算不算已完成。status="failed" 預設不算，下次會重跑。"""
+    st = run_status(out_dir)
+    if st is None:
+        return False
+    return True if keep_failed else st != "failed"
+
+
+def is_quota_failure(meta: dict) -> bool:
+    """run 失敗，而且錯誤訊息看起來是供應商的**每日**額度用盡。
+
+    每分鐘限流（OTPM／ITPM／RPM）不算：那種錯誤等一下就能繼續，停止派工只會浪費時間。
+    判斷順序很重要——先排除每分鐘限流，再比對每日額度的特徵。
+    """
+    if meta.get("status") != "failed":
+        return False
+    err = str(meta.get("error") or "")
+    if _RATE_LIMIT_RE.search(err):
+        return False
+    return bool(_QUOTA_ERROR_RE.search(err))
+
+
+def discard_run(out_dir) -> None:
+    """刪掉半成品 run，讓下次執行從頭重跑（與 run_task 遇到 QuotaExhausted 的行為一致）。"""
+    import shutil
+    shutil.rmtree(Path(out_dir), ignore_errors=True)
+
+
+def build_plan(tasks: List[Path], groups: List[str], seeds: List[int],
+               keep_failed: bool = False) -> List[dict]:
     plan = []
     for t in tasks:
         for seed in seeds:
             for g in groups:
                 out = out_dir_for(t, g, seed)
                 plan.append({"task_dir": str(t), "task_id": _task_id(t), "group": g, "seed": seed,
-                             "out_dir": str(out), "done": (out / "meta.json").exists()})
+                             "out_dir": str(out), "done": is_done(out, keep_failed),
+                             "status": run_status(out)})
     return plan
 
 
@@ -162,12 +222,12 @@ def _job_lock(out_dir: str):
         f.close()
 
 
-def run_job(job: dict, model: str, force: bool = False) -> dict:
+def run_job(job: dict, model: str, force: bool = False, keep_failed: bool = False) -> dict:
     """取得這個組合的鎖再執行；別的程式正在跑就回傳 {"status": LOCKED}，已被跑完就回傳 {"status": SKIPPED}。"""
     with _job_lock(job["out_dir"]) as got:
         if not got:
             return {"status": LOCKED}
-        if not force and (Path(job["out_dir"]) / "meta.json").exists():
+        if not force and is_done(job["out_dir"], keep_failed):
             return {"status": SKIPPED}
         return run_one(job["task_dir"], job["group"], job["seed"], job["out_dir"], model)
 
@@ -208,10 +268,23 @@ class _Progress:
               f"｜累計 cost ${self.cost:.4f}、API 呼叫 {self.calls}", flush=True)
 
 
-def execute(jobs: List[dict], model: str, workers: int, max_calls: Optional[int], force: bool = False) -> int:
+def execute(jobs: List[dict], model: str, workers: int, max_calls: Optional[int],
+            force: bool = False, keep_failed: bool = False) -> int:
     prog = _Progress(len(jobs))
     quota_hit: Optional[str] = None
     stop_reason: Optional[str] = None
+
+    def note_result(job: dict, meta: dict) -> None:
+        """記錄結果；若這次失敗其實是額度用盡，刪掉半成品並標記停工。"""
+        nonlocal quota_hit
+        prog.record(job, meta)
+        if is_quota_failure(meta):
+            err = str(meta.get("error") or "")[:200]
+            print(f"  ↳ 這次失敗判定為供應商每日額度用盡，已刪除半成品（下次會重跑）：{err}", flush=True)
+            discard_run(job["out_dir"])
+            prog.status["failed"] = max(0, prog.status.get("failed", 0) - 1)
+            prog.status["quota"] = prog.status.get("quota", 0) + 1
+            quota_hit = quota_hit or err
 
     def should_stop() -> bool:
         nonlocal stop_reason
@@ -226,11 +299,11 @@ def execute(jobs: List[dict], model: str, workers: int, max_calls: Optional[int]
             if should_stop():
                 break
             try:
-                meta = run_job(job, model, force)
+                meta = run_job(job, model, force, keep_failed)
             except QuotaExhausted as e:
                 quota_hit = str(e)
                 continue
-            prog.record(job, meta)
+            note_result(job, meta)
         should_stop()
     else:
         pending = list(jobs)
@@ -239,7 +312,7 @@ def execute(jobs: List[dict], model: str, workers: int, max_calls: Optional[int]
             while pending or running:
                 while pending and len(running) < workers and not should_stop():
                     job = pending.pop(0)
-                    fut = pool.submit(run_job, job, model, force)
+                    fut = pool.submit(run_job, job, model, force, keep_failed)
                     running[fut] = job
                 if not running:
                     break
@@ -247,7 +320,7 @@ def execute(jobs: List[dict], model: str, workers: int, max_calls: Optional[int]
                 for fut in finished:
                     job = running.pop(fut)
                     try:
-                        prog.record(job, fut.result())
+                        note_result(job, fut.result())
                     except QuotaExhausted as e:
                         quota_hit = str(e)
                     except Exception as e:  # noqa: BLE001  run_task 已自行處理錯誤；這裡只防萬一
@@ -280,6 +353,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                     help="主模型；例如 cloudflare/@cf/qwen/qwen3.8-27b（同一個模型改由 Cloudflare 提供）。"
                          "同一題的三組要用同一個供應商")
     ap.add_argument("--force", action="store_true", help="已有 meta.json 也重跑")
+    ap.add_argument("--keep-failed", action="store_true",
+                    help="把 status=failed 的組合當成已完成而跳過（舊行為；預設會重跑）")
     ap.add_argument("--dry-run", action="store_true", help="只列出組合與完成狀態")
     ap.add_argument("--max-calls", type=int, default=None, help="本次 API 呼叫數達到 N 就停止派工")
     args = ap.parse_args(argv)
@@ -295,7 +370,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     if skipped_g1:
         groups = [g for g in groups if g != "g1_nosop"]
 
-    plan = build_plan(tasks, groups, seeds)
+    plan = build_plan(tasks, groups, seeds, args.keep_failed)
     jobs = [j for j in plan if args.force or not j["done"]]
     # 同一題的三組必須用同一個主模型（同一個供應商）：已有組別用別的主模型跑完的題目，本次不跑
     other = {t: ms for t, ms in task_models(plan).items() if ms - {args.model}}
@@ -310,14 +385,19 @@ def main(argv: Optional[List[str]] = None) -> int:
         print("注意：baseline/no_sop.py（g1）尚未實作，本次略過 g1；實作後再執行同一指令即可補跑 g1。", flush=True)
     if args.dry_run:
         for j in plan:
-            mark = "已完成" if j["done"] and not args.force else "待跑"
+            if j["done"] and not args.force:
+                mark = "已完成"
+            elif j["status"] == "failed":
+                mark = "待跑（上次失敗，會重跑）"
+            else:
+                mark = "待跑"
             print(f"  [{mark}] {j['task_id']} {j['group']} seed={j['seed']} → {j['out_dir']}")
         return 0
     if not jobs:
         return 0
     if args.workers <= 1:
         _init_worker()
-    return execute(jobs, args.model, args.workers, args.max_calls, args.force)
+    return execute(jobs, args.model, args.workers, args.max_calls, args.force, args.keep_failed)
 
 
 if __name__ == "__main__":

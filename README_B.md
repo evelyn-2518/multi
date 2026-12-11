@@ -513,16 +513,13 @@ def run_task(task_dir: str, group: str, out_dir: str, model: str, seed: int) -> 
     - 評分 3 `openrouter/meta/muse-ember-1.1:free`：與 g3 的審核 2 共用每天約 50 次，**必須排在實驗結束後的日子**。seed 0 的 24 份 SOP 一天內評得完。
     - 三個評審都齊了才算得出 Krippendorff α（`results/judge_agreement.csv`）與 `table_judges.md` 的 leave-one-out 一致度。
 
-14. **⚠️ Cloudflare 額度用盡時沒有被判定為 `QuotaExhausted`，失敗的 run 會被永久跳過（請 A 修）**
-    - 2026-12-11 實測：Cloudflare 額度用完時回的訊息是 **`429: Error code: 429`**，沒有任何細節文字。而 `common/llm.py` 的 `_CF_QUOTA_RE = re.compile(r"neurons|daily free allocation|\b4006\b")` 比對不到它，所以**不會**拋出 `QuotaExhausted`，而是包成一般的 `RuntimeError`。
-    - 兩個後果：
-      1. `run_all` 收不到 `QuotaExhausted`，**不會停止派新工作**，會把剩下的組合一個一個跑過去、每個都失敗（今天只剩 1 個組合所以影響小，但明天有 9 個待跑）。
-      2. 該 run 留下 `status="failed"` 的 `meta.json`。`run_all` 只看 `meta.json` 存不存在，**失敗的 run 會被當成 `[已完成]` 跳過**，不加 `--force` 就永遠不會重跑。實測 dry-run 確實印出 `[已完成]`，把資料夾刪掉之後才變回 `[待跑]`。
-    - 這會破壞「可中斷續跑」的保證，而且剛好發生在每天額度用完的那一刻。
-    - **建議 A 修**：`_CF_QUOTA_RE` 加上「Cloudflare 的 429 一律視為額度用盡」（Cloudflare Workers AI 免費方案沒有每分鐘限流，429 幾乎只會是每日額度），或讓 `run_all` 對 `status="failed"` 的 run 預設重跑。
-    - **在修好之前，每天收工前一定要檢查**：
-      ```
-      python -m experiments.run_all --dry-run --model cloudflare/@cf/qwen/qwen3.8-27b
-      ```
-      對照 `runs/*/*/0/meta.json` 裡有沒有 `status: "failed"`；有的話把那個 run 的資料夾**刪掉**再推，否則它會被永遠跳過。B 已經刪過三次（Block Swap g1、Block Slide Escape g3 兩次）。
-    - 另外實測到一種非額度的失敗：`openrouter/nvidia/nemotron-3-ultra-550b-a55b:free` 的 `APIConnectionError: Connection error`（g3 的審核 2）。處理方式相同：刪掉資料夾重跑；`sop_generate` 與審核 1 已進快取，重跑不會重複計費。
+14. **Cloudflare 額度用盡的處理：已由 B 在 `experiments/run_all.py` 修好（`common/llm.py` 仍建議 A 一併修）**
+    - **問題**：Cloudflare 每日額度用完時回的訊息是 **`429: Error code: 429`**，沒有任何細節文字，而 `common/llm.py` 的 `_CF_QUOTA_RE`（`neurons|daily free allocation|4006`）比對不到，所以**不會**拋 `QuotaExhausted`，只包成一般 `RuntimeError`。造成兩個後果：(1) `run_all` 不會停止派工，剩下的組合會一個一個跑過去、每個都失敗；(2) 該 run 留下 `status="failed"` 的 `meta.json`，而 `run_all` 原本只看檔案存不存在，**會把失敗的 run 當成 `[已完成]` 永久跳過**（dry-run 實測確實印 `[已完成]`）。
+    - **B 的修正（`experiments/run_all.py`，屬 B 的檔案範圍，沒有改動 `common/`）**：
+      - `is_done()` 取代原本的「`meta.json` 存在就算完成」：`status="failed"` 預設**不算**完成，下次執行同一指令會自動重跑。`status="ok"`、`"timeout"` 仍算完成（timeout 是真的跑了 45 分鐘）。加 `--keep-failed` 可回到舊行為。
+      - `is_quota_failure()` 從 meta 的 `error` 認出「每日額度用盡」，認出後**刪掉該 run 的資料夾並停止派工**，行為與收到 `QuotaExhausted` 相同，不會把半成品推上 git。
+      - **先排除每分鐘限流再判斷每日額度**：Groq 的 OTPM／ITPM 錯誤也以 `429: Error code: 429 - ...` 開頭，若只比對 bare 429 會把「等一下就能繼續」誤判成「今天沒額度了」而提早收工。`_RATE_LIMIT_RE`（`per minute|OTPM|ITPM|RPM|retry-after`）優先。
+      - dry-run 現在會把上次失敗的組合印成 `[待跑（上次失敗，會重跑）]`。
+      - 測試：`tests_b/test_run_all_failed_rerun.py`（23 項），用 2026-12-11 實際發生的三種錯誤驗證：Cloudflare bare 429 → 額度用盡；OpenRouter `APIConnectionError` → 一般失敗、自動重跑；Groq OTPM → 一般失敗、自動重跑。A 原有的 `tests_b/test_run_all.py` 9 項仍全過。
+    - **仍建議 A 修 `common/llm.py`**：把 Cloudflare 的 429（在排除 per-minute 之後）視為 `QuotaExhausted`。這樣 `run_task` 會自己刪半成品、`QuotaExhausted` 也能正確跨行程傳遞；目前是由 `run_all` 在外層補救，`executor.run.run_task` 單獨使用時仍會留下 `status="failed"` 的 run。
+    - 另一種實測到的非額度失敗：`openrouter/nvidia/nemotron-3-ultra-550b-a55b:free` 的 `APIConnectionError: Connection error`（g3 的審核 2）。現在會自動重跑，不必手動刪資料夾；`sop_generate` 與審核 1 已進快取，重跑不會重複計費。
