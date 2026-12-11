@@ -426,3 +426,89 @@ def run_task(task_dir: str, group: str, out_dir: str, model: str, seed: int) -> 
     - **同一題的三組一定用同一個主模型**：某題已有組別用別的 `--model` 跑完時，`run_all` 會印出「略過這一題」，不會混用。
     - 每個組合執行時會上鎖（`runs/.locks/`，不進 git），所以同一台電腦可以同時開兩個 `run_all`（例如一個用 Groq、一個用 Cloudflare，各給不同的 `--tasks`），另一個程式正在跑的組合會顯示「[略過] 另一個程式正在跑」。不同電腦之間沒有鎖，仍照第 24 點：先 `git pull` 再跑，停下就推上去。
     - 評估、評分、分析都照 `meta.json` 的結果處理即可，不需要依主模型來源分開。
+
+---
+
+## 6. 來自 B 的通知（由 B 維護，A 只需閱讀；第 2 節共用約定不變）
+
+> 最後更新 2026-12-11。寫法與「來自 A 的通知」相同：只記「下次開工需要知道、而且會改變做法」的事。
+
+1. **主模型固定用 Cloudflare；Groq 免費方案實測不可用（最重要）**
+   - Groq 的 `qwen/qwen3.8-27b` 免費方案有**每分鐘輸出 token 上限（OTPM）1000**，而任何「產生程式」的呼叫預估輸出都超過它：g1 要一次寫出 `main.py` 與 `test_main.py`（實測單次需 3,816 token）、g2／g3 的工程師步驟也需 1,400 以上，請求在**預檢階段**就被退回 `429 Request too large ... on output tokens per minute (OTPM): Limit 1000, Requested N`。等待沒有用。
+   - 改用 `MAX_OUTPUT_TOKENS_GROQ=900` 加輸出接續也不行：接續會重送整段對話，輸入量累加到 7,089，撞上**每分鐘輸入上限（ITPM）7000**。
+   - 實測結果：Block Swap Challenge 與 Block Slide Escape 在 Groq 上三組全部 `status=failed`（記錄已清除，不列入統計）。
+   - **結論：所有正式 run 一律加 `--model cloudflare/@cf/qwen/qwen3.8-27b`。** Groq 的額度只拿來跑評分 1（`groq/openai/gpt-oss-120b`，不同模型、額度獨立，完全正常）。
+
+2. **`.env` 不要設 `MAX_OUTPUT_TOKENS_GROQ`（A 的 `.env.example` 要修）**
+   - `common/llm.py` 的預設已改為 `{"groq": 8000}`，但 `.env.example` 第 16 行還留著 `MAX_OUTPUT_TOKENS_GROQ=900`。照範本建立 `.env` 的人會把新預設蓋回舊的壞行為。
+   - 這是 A 的檔案，B 沒有修改；**請 A 把那行刪掉或改成 8000**。自己的 `.env` 先註解掉即可。
+
+3. **`requirements.txt` 補上了 `httpx`**
+   - `common/llm.py` 的 `_cloudflare_base_url()` 用 `httpx` 自動查詢 Cloudflare 帳戶 ID，但先前沒列在 `requirements.txt`（新版 `openai` 不再連帶安裝）。乾淨環境下所有 `cloudflare/` 呼叫會以 `ModuleNotFoundError: No module named 'httpx'` 失敗。已補上並推上 main。
+
+4. **Cloudflare 的實際額度比 README 第 28 點寫的高很多**
+   - 第 28 點寫「每把每天約 1 萬 neurons，大約一題小型題」。**實測一把金鑰每天約 166,000 tokens**：2026-12-10 用掉 165,912、12-11 用掉 167,730 之後才被切斷，兩天非常一致。
+   - 排程請用 166k／金鑰／天 估算。實測單題三組用量：小型題 35k–53k、中型題 64k–146k；大型題尚無資料，推估 140k–220k。
+   - 額度在**當地時間午夜**重置。
+
+5. **兩把 Cloudflare 金鑰必須分配不同的 `--tasks`**
+   - `runs/.locks/` 只防同一台電腦的兩個行程，**不防兩台電腦**。兩人同時跑一定要各自用 `--tasks` 指定不同題目，否則同一題會被兩邊重複跑、白燒額度。
+   - 一個大型題目（約 170k）略超過一把金鑰的一天額度，但 `run_task` 是「以 run 為單位」刪半成品，所以一題可以跨兩天完成（例如第一天 g1+g2、第二天 g3），不會卡死。
+
+6. **B 的評估與分析程式已全部完成，執行順序固定如下**
+   ```
+   python -m eval.check_tasks     # 題目自檢：8 題參考解答各 15/15 通過
+   python -m eval.collect         # 隱藏驗收 + 可執行性 → results/results.csv（增量）
+   python -m eval.sop_judge       # SOP 四面向評分 → sop_scores.jsonl（增量、額度用盡自動停）
+   python -m experiments.analyze  # 所有 table_*.md 與 fig_*.png
+   pytest tests_b -q              # B 的評估程式自檢（22 項）
+   ```
+   - `eval/acceptance.py` 直接沿用 A 的 `executor.sandbox`，沒有另寫沙盒。
+   - `eval/collect.py` 與 `eval/sop_judge.py` 都是**增量**的：只處理有 `meta.json` 且還沒算過的 run，正在執行中的 run 自動略過。`collect` 的快取在 `results/.collect_cache.json`（不進 git）。
+   - `eval/collect.py` 多了一個 `collect_error` 欄位：pytest 在**收集階段**就失敗時（介面規格要求的名稱沒有在 `main.py` 提供），junit 只會記 1 個 error 使分母變成 1，所以改用驗收檔裡 `def test_` 的數量當分母，避免加總失真。
+   - `results/RUN_PLAN.md` 記錄實際執行天數、哪些題在哪台跑、各模型呼叫次數與等價成本。
+
+7. **下次開工的三個步驟（§26 的規則不變，照做即可）**
+   1. `git pull`
+   2. `python -m experiments.run_all --dry-run --model cloudflare/@cf/qwen/qwen3.8-27b` 看哪些是 `[待跑]`
+   3. `python -m experiments.run_all --workers 1 --model cloudflare/@cf/qwen/qwen3.8-27b --tasks <分配到的題目>`
+   - **不要加 `--force`**：已有 `meta.json` 的組合會自動跳過，加了會整批重跑、額度直接燒光。
+   - 跑完或額度用完一定要 `git add runs/srdd_* results` → commit → `git pull --rebase` → `git push`。
+
+8. **目前進度（2026-12-11）：17／24 個 run**
+   - 已完成三組：Expense Categorizer、Calculation Assistant、Data Correlation Analyzer、Puzzle Path Finder、Notebook Linker
+   - Block Slide Escape：g1、g2 完成，g3 待跑
+   - **尚未開始：Block Swap Challenge（大）、Office Event RSVP Tracker（大）**
+   ```
+   group       n   exec  pass_rate   status=ok
+   g1_nosop    6   3.33      0.833       6/6
+   g2_human    6   4.00      1.000       6/6
+   g3_ai       5   3.40      0.787       5/5
+   ```
+
+9. **三個已經成立的發現（報告的討論章節可以直接用）**
+   - **g2 人工 SOP 目前 6 題全部滿分**（exec 4.00／通過率 1.000）。「有 SOP 比沒有好」成立；「AI 產的 SOP 比人寫的好」目前不成立。
+   - **AI SOP 的風險不是平均品質較低，是偶發的結構性失誤。** g3 五題裡四題與 g2 打平，唯一失敗是 Data Correlation Analyzer：AI SOP 把邏輯拆成 `data_loader.py`、`stats.py`，`main.py` 只 re-export 兩個函式，缺了介面規格要求的 `pearson`、`strongest_pairs`、`interpret`，驗收測試在 import 就失敗（可執行性 2 分、通過率 0.00）。`results.csv` 的 `collect_error` 欄位可以把這個失敗模式單獨列出來。
+   - **評審模型本身有偏誤，不能只用一個。** 目前唯一完成的評審（`groq/openai/gpt-oss-120b`）：預測力 ρ(評分, 通過率) = **−0.354**（負相關，p=0.39）、88% 的評分落在 4–5 分、偏好字數多的 SOP（ρ=+0.63）、明顯偏向 g3（g3−g2 = +0.63）。最清楚的例子是 Notebook Linker：g2 與 g3 的程式都是 1.00 滿分，但它給 g2 3.75、給 g3 5.00。這解釋了「g3 的 SOP 評分較高卻做出較差程式」的矛盾。**另外兩個評審（Ollama Phi-4-mini、OpenRouter Muse Ember）一定要補齊**，否則 RQ2 的結論會建立在單一有偏誤的評審上。
+
+10. **`REVIEW_ROUNDS=1` 下的多模型審核目前零改動（請 A 確認是否要調整）**
+    - 已評的 5 題 g3 中，`sop_draft.json` 與 `sop.json` **位元組完全相同**（md5 相同），所以初版與最終版的評分差一律為 0。
+    - 其中 Data Correlation Analyzer 那題 Nemotron 明確 `approve: false` 並提出 2 個具體問題（「pytest 不是標準函式庫」、「`on_test_fail` 只指回 CLI 工程師，但錯誤可能在另外兩個模組」），`sop_refine_r1` 也確實呼叫了 API（latency 45.3 秒，不是快取命中），但生成模型把同一份 SOP 原封不動輸出。
+    - `executor/run.py` 與 `agents/sop_reviewer.py` 的流程本身正確，這是模型行為而非程式錯誤。`results/table_review.md` 會自動列出每題「完全相同／有改動」與審核結果。
+
+11. **seed 1 的決定延後到 8 題 seed 0 全部完成之後**
+    - 補 seed 1 的目的是「觀察變異」，不是把難看的結果換掉。**不可以只重跑 g3 失敗的那一個 run**：`.cache/` 不進 git，換台機器重跑會是全新呼叫、很可能就通過，那等於只給 g3 第二次機會。
+    - 如果剩下兩個大題目的 g3 又出現同樣的結構性失誤 → seed 0 自己就構成證據，不必補 seed 1。
+    - 如果剩下兩題都正常 → 建議補 3 題（Data Correlation 78k、Puzzle Path Finder 146k、Calculation Assistant 35k，共 259k），涵蓋 g3 的失敗、g1 的失敗與一題正常對照。
+    - 各題 seed 0 的實測用量就是補 seed 1 的成本：Puzzle Path Finder 146,218、Notebook Linker 80,410、Data Correlation 77,956、Expense Categorizer 53,192、Calculation Assistant 34,764。
+
+12. **兩台電腦的環境差異（§24 的補充）**
+    - B 的 Python 是 **3.13**，不是 §24 寫的 3.9。3.9 無法執行 pydantic v2 的 `X | None` 註解（`common/config.py`、`common/sop_schema.py` 都有）。
+    - 其餘條件一致：同一個 commit、同一份 `requirements.txt`、`.env` 的 `MAIN_MODEL`／`REVIEWER_MODELS`／`JUDGE_MODELS` 相同，只有金鑰不同。`pytest tests_internal -q` 在 B 的機器上 39 項全過。
+    - 依 §24，時間指標以加總與平均並列、不做機器校正，報告註明「實驗在兩台電腦上執行」。
+
+13. **評分（B8）的額度安排**
+    - 評分 1 `groq/openai/gpt-oss-120b`：與主模型是不同模型、額度分開計算，隨時可跑，16 份 SOP 幾分鐘跑完，解析成功率 100%。
+    - 評分 2 `ollama/phi4-mini-8k`：需先在本機 `ollama pull phi4-mini`，再用 Modelfile 設 `PARAMETER num_ctx 8192` 建成 `phi4-mini-8k`（名稱要和 `.env` 的 `JUDGE_MODELS` 一致）。不花額度但 CPU 慢，建議夜間執行。
+    - 評分 3 `openrouter/meta/muse-ember-1.1:free`：與 g3 的審核 2 共用每天約 50 次，**必須排在實驗結束後的日子**。seed 0 的 24 份 SOP 一天內評得完。
+    - 三個評審都齊了才算得出 Krippendorff α（`results/judge_agreement.csv`）與 `table_judges.md` 的 leave-one-out 一致度。

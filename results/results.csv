@@ -1,6 +1,6 @@
-task_id,type,group,seed,status,executability,pass_rate,passed,total,iterations,self_tests_passed,self_tests_total,total_tokens,total_cost,total_time,n_steps,roles,role_categories,model,collect_error,error,sop_completeness,sop_reasonableness,sop_executability,sop_conciseness,sop_avg,n_judges,draft_sop_avg,sop_avg_delta
-srdd_data_data_correlation_analyzer,data,g1_nosop,0,ok,4,1.0,15,15,2,10,10,11773,0.025226,122.127,,,,cloudflare/@cf/qwen/qwen3.8-27b,0,,,,,,,,,
-srdd_data_data_correlation_analyzer,data,g2_human,0,ok,4,1.0,15,15,1,8,8,25467,0.043673,215.388,5,產品經理|架構師|專案經理|工程師|測試員,需求分析|架構設計|規劃|實作|測試,cloudflare/@cf/qwen/qwen3.8-27b,0,,5.0,4.0,5.0,4.0,4.5,1,,
+task_id,type,group,seed,status,executability,pass_rate,passed,total,iterations,self_tests_passed,self_tests_total,total_tokens,total_cost,total_time,n_steps,roles,role_categories,model,collect_error,error
+srdd_data_data_correlation_analyzer,data,g1_nosop,0,ok,4,1.0,15,15,2,10,10,11773,0.025226,122.127,,,,cloudflare/@cf/qwen/qwen3.8-27b,0,
+srdd_data_data_correlation_analyzer,data,g2_human,0,ok,4,1.0,15,15,1,8,8,25467,0.043673,215.388,5,產品經理|架構師|專案經理|工程師|測試員,需求分析|架構設計|規劃|實作|測試,cloudflare/@cf/qwen/qwen3.8-27b,0,
 srdd_data_data_correlation_analyzer,data,g3_ai,0,ok,2,0.0,0,8,2,0,1,40716,0.054277,237.751,5,需求分析師|統計邏輯工程師|資料處理工程師|CLI 與輸出工程師|測試員,需求分析|實作|實作|實作|測試,cloudflare/@cf/qwen/qwen3.8-27b,1,"驗收測試收集失敗（介面規格的名稱可能沒有在 main.py 提供）：la3njh\test_acceptance.py'.
 Hint: make sure your test modules/packages have valid Python names.
 Traceback:
@@ -13,16 +13,18 @@ E   ImportError: cannot import name 'interpret' from 'main' (C:\Users\MARCOL~1\A
 =========================== short test summary info ===========================
 ERROR test_acceptance.py
 !!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
-1 error in 0.30s",5.0,4.0,5.0,4.0,4.5,1,4.5,0.0
-srdd_finance_expense_categorizer,data,g1_nosop,0,ok,4,1.0,15,15,1,11,11,6224,0.013594,64.399,,,,cloudflare/@cf/qwen/qwen3.8-27b,0,,,,,,,,,
-srdd_finance_expense_categorizer,data,g2_human,0,ok,4,1.0,15,15,1,9,9,20470,0.03197,213.689,5,產品經理|架構師|專案經理|工程師|測試員,需求分析|架構設計|規劃|實作|測試,cloudflare/@cf/qwen/qwen3.8-27b,0,,4.0,3.0,5.0,4.0,4.0,1,,
-srdd_finance_expense_categorizer,data,g3_ai,0,ok,4,1.0,15,15,2,8,8,26498,0.038177,205.279,3,需求分析師|工程師|測試員,需求分析|實作|測試,cloudflare/@cf/qwen/qwen3.8-27b,0,,5.0,5.0,5.0,5.0,5.0,1,5.0,0.0
-srdd_notebook_notebook_linker,tool,g1_nosop,0,ok,4,1.0,15,15,2,7,8,21512,0.042733,509.778,,,,cloudflare/@cf/qwen/qwen3.8-27b,0,,,,,,,,,
-srdd_notebook_notebook_linker,tool,g2_human,0,ok,4,1.0,15,15,1,9,9,28000,0.048304,177.286,5,產品經理|架構師|專案經理|工程師|測試員,需求分析|架構設計|規劃|實作|測試,cloudflare/@cf/qwen/qwen3.8-27b,0,,4.0,3.0,5.0,3.0,3.75,1,,
-srdd_notebook_notebook_linker,tool,g3_ai,0,ok,4,1.0,15,15,0,9,9,30898,0.047207,216.005,3,需求分析師|工程師|測試員,需求分析|實作|測試,cloudflare/@cf/qwen/qwen3.8-27b,0,,5.0,5.0,5.0,5.0,5.0,1,5.0,0.0
-srdd_puzzle_game_puzzle_path_finder,game,g1_nosop,0,ok,2,0.1333,2,15,2,3,10,38576,0.072352,586.288,,,,cloudflare/@cf/qwen/qwen3.8-27b,0,,,,,,,,,
-srdd_puzzle_game_puzzle_path_finder,game,g2_human,0,ok,4,1.0,15,15,1,8,8,42860,0.076979,362.948,5,產品經理|架構師|專案經理|工程師|測試員,需求分析|架構設計|規劃|實作|測試,cloudflare/@cf/qwen/qwen3.8-27b,0,,4.0,3.0,4.0,4.0,3.75,1,,
-srdd_puzzle_game_puzzle_path_finder,game,g3_ai,0,ok,3,0.9333,14,15,2,19,19,64782,0.09946,455.529,4,需求分析師|演算法設計師|工程師|測試員,需求分析|架構設計|實作|測試,cloudflare/@cf/qwen/qwen3.8-27b,0,,5.0,4.0,5.0,5.0,4.75,1,4.75,0.0
-srdd_tools_utilities_calculation_assistant,tool,g1_nosop,0,ok,3,0.9333,14,15,1,11,11,3472,0.006653,30.701,,,,cloudflare/@cf/qwen/qwen3.8-27b,0,,,,,,,,,
-srdd_tools_utilities_calculation_assistant,tool,g2_human,0,ok,4,1.0,15,15,1,10,10,15209,0.023825,82.049,5,產品經理|架構師|專案經理|工程師|測試員,需求分析|架構設計|規劃|實作|測試,cloudflare/@cf/qwen/qwen3.8-27b,0,,5.0,3.0,5.0,3.0,4.0,1,,
-srdd_tools_utilities_calculation_assistant,tool,g3_ai,0,ok,4,1.0,15,15,1,7,7,16083,0.022723,129.024,3,需求分析師|工程師|測試員,需求分析|實作|測試,cloudflare/@cf/qwen/qwen3.8-27b,0,,5.0,4.0,5.0,4.0,4.5,1,4.5,0.0
+1 error in 0.30s"
+srdd_finance_expense_categorizer,data,g1_nosop,0,ok,4,1.0,15,15,1,11,11,6224,0.013594,64.399,,,,cloudflare/@cf/qwen/qwen3.8-27b,0,
+srdd_finance_expense_categorizer,data,g2_human,0,ok,4,1.0,15,15,1,9,9,20470,0.03197,213.689,5,產品經理|架構師|專案經理|工程師|測試員,需求分析|架構設計|規劃|實作|測試,cloudflare/@cf/qwen/qwen3.8-27b,0,
+srdd_finance_expense_categorizer,data,g3_ai,0,ok,4,1.0,15,15,2,8,8,26498,0.038177,205.279,3,需求分析師|工程師|測試員,需求分析|實作|測試,cloudflare/@cf/qwen/qwen3.8-27b,0,
+srdd_notebook_notebook_linker,tool,g1_nosop,0,ok,4,1.0,15,15,2,7,8,21512,0.042733,509.778,,,,cloudflare/@cf/qwen/qwen3.8-27b,0,
+srdd_notebook_notebook_linker,tool,g2_human,0,ok,4,1.0,15,15,1,9,9,28000,0.048304,177.286,5,產品經理|架構師|專案經理|工程師|測試員,需求分析|架構設計|規劃|實作|測試,cloudflare/@cf/qwen/qwen3.8-27b,0,
+srdd_notebook_notebook_linker,tool,g3_ai,0,ok,4,1.0,15,15,0,9,9,30898,0.047207,216.005,3,需求分析師|工程師|測試員,需求分析|實作|測試,cloudflare/@cf/qwen/qwen3.8-27b,0,
+srdd_puzzle_game_block_slide_escape,game,g1_nosop,0,ok,3,0.9333,14,15,1,10,10,13607,0.02389,109.728,,,,cloudflare/@cf/qwen/qwen3.8-27b,0,
+srdd_puzzle_game_block_slide_escape,game,g2_human,0,ok,4,1.0,15,15,2,10,10,50678,0.074539,237.433,5,產品經理|架構師|專案經理|工程師|測試員,需求分析|架構設計|規劃|實作|測試,cloudflare/@cf/qwen/qwen3.8-27b,0,
+srdd_puzzle_game_puzzle_path_finder,game,g1_nosop,0,ok,2,0.1333,2,15,2,3,10,38576,0.072352,586.288,,,,cloudflare/@cf/qwen/qwen3.8-27b,0,
+srdd_puzzle_game_puzzle_path_finder,game,g2_human,0,ok,4,1.0,15,15,1,8,8,42860,0.076979,362.948,5,產品經理|架構師|專案經理|工程師|測試員,需求分析|架構設計|規劃|實作|測試,cloudflare/@cf/qwen/qwen3.8-27b,0,
+srdd_puzzle_game_puzzle_path_finder,game,g3_ai,0,ok,3,0.9333,14,15,2,19,19,64782,0.09946,455.529,4,需求分析師|演算法設計師|工程師|測試員,需求分析|架構設計|實作|測試,cloudflare/@cf/qwen/qwen3.8-27b,0,
+srdd_tools_utilities_calculation_assistant,tool,g1_nosop,0,ok,3,0.9333,14,15,1,11,11,3472,0.006653,30.701,,,,cloudflare/@cf/qwen/qwen3.8-27b,0,
+srdd_tools_utilities_calculation_assistant,tool,g2_human,0,ok,4,1.0,15,15,1,10,10,15209,0.023825,82.049,5,產品經理|架構師|專案經理|工程師|測試員,需求分析|架構設計|規劃|實作|測試,cloudflare/@cf/qwen/qwen3.8-27b,0,
+srdd_tools_utilities_calculation_assistant,tool,g3_ai,0,ok,4,1.0,15,15,1,7,7,16083,0.022723,129.024,3,需求分析師|工程師|測試員,需求分析|實作|測試,cloudflare/@cf/qwen/qwen3.8-27b,0,
