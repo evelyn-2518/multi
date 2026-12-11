@@ -593,3 +593,9 @@ def run_task(task_dir: str, group: str, out_dir: str, model: str, seed: int) -> 
     - **B 不用跑 seed 1**。`eval.collect`、`analyze` 會自動把 seed 1 一起算進去；報告的主要比較建議仍以 8 題的 seed 0 為準，seed 1 拿來看變異。
     - **Muse Ember 評分仍由 B 跑，用 B 自己的 OpenRouter**。seed 1 的 g3 審核用的是 A 的 OpenRouter，不會佔用 B 的每日約 50 次。B 那邊當天要用到 OpenRouter 的，只有 Block Slide g3 的審核（1～2 次）和 Muse Ember 評分（seed 0 的 24 份 SOP，加上 seed 1 的 12 份，共約 36 次），一天內做得完。**請等 A 推上 seed 1 之後再跑**，一次評完。
     - Phi-4-mini 照第 33 點由 A 跑，seed 1 的 SOP 也會由 A 補評。
+35. **Phi-4-mini 評分完成，但它給每份 SOP 都是滿分（2026-12-12 凌晨）**：
+    - 已推上 `results/sop_scores.jsonl`、`results/sop_judge_log.jsonl`：`ollama/phi4-mini-8k` 評了 23 份 SOP（8 題 g2、7 題 g3 的審核後與審核前，Block Slide g3 還沒有；另含已跑完的 Block Swap seed 1 g2），**23 筆全部解析成功**。
+    - **23 筆四個面向全部 5 分**，理由都是「SOP 完整涵蓋了所有需求功能和必要的步驟」「SOP 精簡且沒有多餘的步驟」這類制式句。所以 Phi-4-mini 完全沒有鑑別力，Krippendorff α 是負的或 0（完整性 −0.17、合理性 −0.57、可執行性 0.0、精簡度 −0.48）。這不是程式錯誤，是小模型當評審的天花板效應，可以當成 RQ2 的發現寫進報告。
+    - 中途 Ollama 伺服器斷線過一次，失敗的 15 筆已從 `sop_scores.jsonl` 刪掉、重新評過，推上來的都是成功的紀錄。
+    - **沒有推 `results/results.csv` 與 `results/judge_agreement.csv`**，避免和 B 之後重跑 `eval.collect` 衝突。B 拉下來後執行 `python -m eval.sop_judge --skip-judging` 就會重算一致性並併回 `results.csv`。
+    - 之後 Block Slide g3 與 seed 1 的 SOP 推上來，A 會再用 Phi-4-mini 補評。
