@@ -1,0 +1,14 @@
+{
+ "task_id": "dev_calc",
+ "group": "g2_human",
+ "seed": 0,
+ "model": "groq/qwen/qwen3.8-27b",
+ "status": "ok",
+ "iterations": 1,
+ "self_tests_passed": 3,
+ "self_tests_total": 3,
+ "total_tokens": 12000,
+ "total_cost": 0.02496,
+ "total_time": 95.0,
+ "error": null
+}

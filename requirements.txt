@@ -5,3 +5,8 @@ python-dotenv
 pytest
 pytest-timeout
 tenacity
+krippendorff
+numpy
+scipy
+matplotlib
+pandas

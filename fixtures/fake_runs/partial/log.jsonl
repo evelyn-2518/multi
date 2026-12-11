@@ -1,0 +1,5 @@
+{"ts": 1796975525.653, "step": "step1", "role": "產品經理", "model": "groq/qwen/qwen3.8-27b", "tokens_in": 1800, "tokens_out": 1200, "cost_usd": 0.00624, "latency_s": 30.0}
+{"ts": 1796975545.653, "step": "step2", "role": "架構師", "model": "groq/qwen/qwen3.8-27b", "tokens_in": 1800, "tokens_out": 1200, "cost_usd": 0.00624, "latency_s": 30.0}
+{"ts": 1796975565.653, "step": "step3", "role": "專案經理", "model": "groq/qwen/qwen3.8-27b", "tokens_in": 1800, "tokens_out": 1200, "cost_usd": 0.00624, "latency_s": 30.0}
+{"ts": 1796975585.653, "step": "step4", "role": "工程師", "model": "groq/qwen/qwen3.8-27b", "tokens_in": 1800, "tokens_out": 1200, "cost_usd": 0.00624, "latency_s": 30.0}
+{"ts": 1796975605.653, "step": "step5", "role": "測試員", "model": "groq/qwen/qwen3.8-27b", "tokens_in": 1800, "tokens_out": 1200, "cost_usd": 0.00624, "latency_s": 30.0}

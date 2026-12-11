@@ -20,3 +20,6 @@ venv/
 Thumbs.db
 .vscode/
 .idea/
+
+# B 的評估快取（不進 git，重算即可）
+results/.collect_cache.json
