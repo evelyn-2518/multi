@@ -560,3 +560,7 @@ def run_task(task_dir: str, group: str, out_dir: str, model: str, seed: int) -> 
     - **影響**：改「修正 SOP」的提示詞，對 3 題（審核者都通過）完全沒有作用，對 Data Correlation 只會讓模型去違反規定，因此 A 傾向**不改提示詞、不重跑 g3**。是否改審核方式，等 A 與 B 討論決定。
     - **目前進度（A）**：第 1 題 Block Swap Challenge、第 6 題 Office Event RSVP Tracker 從 12-12 01:34 起**只跑 g1、g2**（Cloudflare），跑完自動推上來。兩題的 g3 等上面的決定後再跑。
     - **請 B**：Block Slide Escape 的 g3 也**先暫緩**，等決定後 A 會在這裡更新。g1、g2 的評估和評分可以照常做。
+31. **決定：維持原本的審核流程，不改提示詞、不重跑已完成的 g3（2026-12-12）**：
+    - 理由見第 30 點。「審核對 SOP 幾乎沒有實質影響」當成研究發現寫進報告，由 B 的分析章節引用 `results/table_review.md`。
+    - A 已開始跑第 1、6 題的 g3（與 g1、g2 同時進行，跑完自動推上來）。
+    - **請 B 照原流程跑 Block Slide Escape 的 g3**（`--tasks srdd_puzzle_game_block_slide_escape --groups g3_ai --model cloudflare/@cf/qwen/qwen3.8-27b`），第 30 點的暫緩取消。
