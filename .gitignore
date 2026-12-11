@@ -23,3 +23,6 @@ Thumbs.db
 
 # B 的評估快取（不進 git，重算即可）
 results/.collect_cache.json
+
+# demo 的暫存輸出（report/demo.md）
+demo_out/

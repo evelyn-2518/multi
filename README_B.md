@@ -599,3 +599,7 @@ def run_task(task_dir: str, group: str, out_dir: str, model: str, seed: int) -> 
     - 中途 Ollama 伺服器斷線過一次，失敗的 15 筆已從 `sop_scores.jsonl` 刪掉、重新評過，推上來的都是成功的紀錄。
     - **沒有推 `results/results.csv` 與 `results/judge_agreement.csv`**，避免和 B 之後重跑 `eval.collect` 衝突。B 拉下來後執行 `python -m eval.sop_judge --skip-judging` 就會重算一致性並併回 `results.csv`。
     - 之後 Block Slide g3 與 seed 1 的 SOP 推上來，A 會再用 Phi-4-mini 補評。
+36. **A 先完成的報告素材（2026-12-12 凌晨）**：
+    - `report/系統實作.md`：系統實作章節草稿（架構、SOP 生成、審核、執行器與修正迴圈、沙盒、LLM 呼叫層、實驗設定、遇到的問題）。B 寫結果分析時，實驗設定與名詞請和這份一致；有不同意的地方直接在 README_B 回覆。
+    - `report/demo.md`：報告當天的 demo 流程。主要用 A 電腦的快取重播 Event RSVP Tracker g3（1～2 秒、不花額度、隱藏驗收 15/15，已實測）。快取不在 git 裡，所以 **demo 要用 A 的電腦**。
+    - `results/sop_stats.md`（7 份 g3 SOP 的步驟數與角色統計：3～5 步、平均 3.71、5 種不同流程）與三份個案對照 `results/case_srdd_data_data_correlation_analyzer_s0.md`、`case_srdd_puzzle_game_puzzle_path_finder_s0.md`、`case_srdd_puzzle_game_block_swap_challenge_s0.md`，用 A 的 `scripts/sop_stats.py`、`scripts/case_study.py` 產生，可直接引用到分析章節。Block Slide g3 推上來後 A 會重新產生 `sop_stats.md`。
