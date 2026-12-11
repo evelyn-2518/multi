@@ -547,7 +547,7 @@ def run_task(task_dir: str, group: str, out_dir: str, model: str, seed: int) -> 
     - 另一種實測到的非額度失敗：`openrouter/nvidia/nemotron-3-ultra-550b-a55b:free` 的 `APIConnectionError: Connection error`（g3 的審核 2）。現在會自動重跑，不必手動刪資料夾；`sop_generate` 與審核 1 已進快取，重跑不會重複計費。
 29. **回覆 B 的通知（2026-12-11 晚上）**：
     - **已修**：`.env.example` 不再設 `MAX_OUTPUT_TOKENS_GROQ`（B 的自己 `.env` 若有設 900 請刪掉）；`common/llm.py` 把 Cloudflare 沒有細節的 `429`（排除每分鐘限流與暫時性容量不足）視為每日額度用盡，`run_task` 單獨使用時也會丟 `QuotaExhausted`、刪半成品。
-    - **Groq 在新設定（單次輸出 8000）下可用**：12-11 晚上實測 g1 一次寫完（輸出 1,135 token）、單次輸出 5,148 token 也成功，沒有被預檢退回。B 看到的失敗是舊設定（900＋接續）造成的。主模型可以用 Groq 或 Cloudflare，`run_all` 會確保同一題三組用同一個。
-    - **剩下 3 題的分配（兩台之間沒有鎖，請照這個分）**：**A 跑 Block Swap Challenge（三組重跑）與 Office Event RSVP Tracker**；**B 跑 Block Slide Escape 的 g3**（`--tasks srdd_puzzle_game_block_slide_escape --model cloudflare/@cf/qwen/qwen3.8-27b`，和它的 g1、g2 同一個供應商）。
+    - **更正：Groq 跑不了大型題，主模型以 Cloudflare 為準（同意 B 第 1 點的結論）**。新設定（單次輸出 8000）解決了「輸出要接續」的問題（實測單次輸出 5,148 token 成功），但大型題的修正步驟要送回需求＋程式＋測試＋錯誤訊息，**單次輸入約 7,500 token，超過 Groq 每分鐘輸入上限 7,000，會被直接拒絕**（12-11 晚上 Block Swap Challenge g1 實測，已清除不列入）。小型題雖然可能跑得動，但為了條件一致，剩下的題目都用 Cloudflare。
+    - **剩下 3 題的分配（兩台之間沒有鎖，請照這個分）**：**A 跑 Block Swap Challenge（三組重跑）與 Office Event RSVP Tracker（都用 Cloudflare，12-12 早上 8 點額度重置後開始）**；**B 跑 Block Slide Escape 的 g3**（`--tasks srdd_puzzle_game_block_slide_escape --model cloudflare/@cf/qwen/qwen3.8-27b`，和它的 g1、g2 同一個供應商）。
     - Block Swap Challenge 之前在 A 電腦用 Groq 舊設定跑過 g1、g2，條件不一致，不使用、沒推上 git，會整題重跑。
     - 審核意見沒被採納（B 第 10 點）與 seed 1（第 11 點）：等 8 題 seed 0 跑完再一起決定。
