@@ -224,6 +224,43 @@ def table_rq1(rows: list[dict]) -> None:
     lines += ["", "時間以加總與平均並列，不做機器校正；實驗在兩台電腦上執行（README 第 5 節第 24 點）。",
               "成本為「若改用付費方案的等價成本」，實際花費為 0（第 19 點）。", ""]
 
+    # 平衡比較：只用三組都完成的題目。上表各組的 n 可能不同（某組失敗或尚未跑），
+    # 分母不同會造成假差異，報告的主要數字請引用這一張。
+    groups_per_task: dict[str, set] = {}
+    for r in rows:
+        groups_per_task.setdefault(r["task_id"], set()).add(r["group"])
+    full = sorted(t for t, gs in groups_per_task.items() if set(GROUPS) <= gs)
+    ns = {len([r for r in rows if r["group"] == g]) for g in GROUPS if any(r["group"] == g for r in rows)}
+    balanced_needed = len(ns) > 1
+
+    lines += [f"## 平衡比較：只用三組都完成的 {len(full)} 題"
+              + ("（**報告請引用這一張**）" if balanced_needed else ""), ""]
+    if not full:
+        lines += ["目前沒有任何題目三組都完成。", ""]
+    else:
+        if balanced_needed:
+            missing = {t: sorted(set(GROUPS) - gs) for t, gs in groups_per_task.items()
+                       if not set(GROUPS) <= gs}
+            lines += ["上一張表各組的 n 不同（" + "、".join(
+                f"{GROUP_ZH[g]} {len([r for r in rows if r['group'] == g])}" for g in GROUPS)
+                + "），分母不同會造成假差異。缺少的組別："]
+            for t, miss in sorted(missing.items()):
+                lines.append(f"  - `{t.replace('srdd_', '')}` 缺 {', '.join(miss)}")
+            lines.append("")
+        lines += ["| 組別 | n | 可執行性 (1–4) | 驗收通過率 | 修正輪數 | 等價成本 (USD) | 時間平均 (s) |",
+                  "| --- | --- | --- | --- | --- | --- | --- |"]
+        for g in GROUPS:
+            v = [r for r in rows if r["group"] == g and r["task_id"] in full]
+            if not v:
+                continue
+            lines.append(
+                f"| {GROUP_ZH[g]} | {len(v)} | {ms([num(r, 'executability') for r in v])} "
+                f"| {ms([num(r, 'pass_rate') for r in v], 3)} "
+                f"| {ms([num(r, 'iterations') for r in v])} "
+                f"| {ms([num(r, 'total_cost') for r in v], 4)} "
+                f"| {ms([num(r, 'total_time') for r in v], 0)} |")
+        lines.append("")
+
     lines += ["## 每題明細（驗收通過率）", "",
               "| 題目 | 類型 | " + " | ".join(GROUP_ZH[g] for g in GROUPS) + " |",
               "| --- | --- | " + " | ".join("---" for _ in GROUPS) + " |"]
