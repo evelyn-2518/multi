@@ -1,0 +1,14 @@
+{
+  "task_id": "srdd_puzzle_game_block_swap_challenge",
+  "group": "g2_human",
+  "seed": 0,
+  "model": "cloudflare/@cf/qwen/qwen3.8-27b",
+  "status": "ok",
+  "iterations": 2,
+  "self_tests_passed": 7,
+  "self_tests_total": 7,
+  "total_tokens": 42532,
+  "total_cost": 0.074224,
+  "total_time": 473.571,
+  "error": null
+}

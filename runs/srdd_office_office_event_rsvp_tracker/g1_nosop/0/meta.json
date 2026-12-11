@@ -1,0 +1,14 @@
+{
+  "task_id": "srdd_office_office_event_rsvp_tracker",
+  "group": "g1_nosop",
+  "seed": 0,
+  "model": "cloudflare/@cf/qwen/qwen3.8-27b",
+  "status": "ok",
+  "iterations": 0,
+  "self_tests_passed": 12,
+  "self_tests_total": 12,
+  "total_tokens": 3795,
+  "total_cost": 0.011228,
+  "total_time": 85.668,
+  "error": null
+}
