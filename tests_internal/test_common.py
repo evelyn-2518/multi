@@ -424,3 +424,31 @@ def test_looks_looping_detects_repeated_tail():
     assert not llm._looks_looping(raw)
     block = "".join(f"    # 交換 ({i},1) 'B' 和 ({i},2) 'E' → 無消除，我將改用 4x4 盤面。\n" for i in range(12))
     assert llm._looks_looping("import pytest\n" + block * 6)
+
+
+def test_cloudflare_bare_429_is_quota(monkeypatch):
+    import httpx
+    import openai
+    from common import llm
+
+    def resp(code, text):
+        return httpx.Response(code, request=httpx.Request("POST", "https://x"), text=text)
+
+    class FakeClient:
+        def __init__(self, err):
+            self.chat = type("C", (), {"completions": type("D", (), {"create": staticmethod(self._raise)})()})()
+            self.err = err
+
+        def _raise(self, **kw):
+            raise self.err
+
+    cases = [("Error code: 429", True),
+             ("Capacity temporarily exceeded, please try again (3040)", False),
+             ("Rate limit: requests per minute exceeded", False)]
+    for text, quota in cases:
+        err = openai.RateLimitError(text, response=resp(429, text), body=None)
+        monkeypatch.setitem(llm._clients, "cloudflare#0", FakeClient(err))
+        try:
+            llm._call_openai_compat("cloudflare", "@cf/qwen/qwen3.8-27b", [{"role": "user", "content": "x"}], 0, 0, False)
+        except llm._CallError as e:
+            assert e.looks_quota is quota, text

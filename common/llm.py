@@ -166,6 +166,7 @@ _DAILY_RE = re.compile(r"per[\s_-]?day|\brpd\b|\btpd\b|daily", re.IGNORECASE)
 _QUOTA_RE = re.compile(r"quota|resource[_\s]?exhausted", re.IGNORECASE)
 _MINUTE_RE = re.compile(r"per[\s_-]?minute|\b[IO]?TPM\b|\bRPM\b", re.IGNORECASE)
 MAX_MINUTE_WAIT_S = 900   # 每分鐘上限（例如一次輸出很長之後的 OTPM）要等的時間可能超過 MAX_WAIT_S，但不是每日額度
+_CF_TRANSIENT_RE = re.compile(r"capacity|temporar|try again|\b3040\b", re.IGNORECASE)
 _CF_QUOTA_RE = re.compile(r"neurons|daily free allocation|\b4006\b", re.IGNORECASE)
 
 
@@ -545,9 +546,14 @@ def _call_openai_compat(provider: str, model_id: str, messages: List[dict], temp
             raise _CallError(f"{code}: {e.message}（請求超過供應商每分鐘 token 上限；若持續發生請調低 "
                              f"MAX_OUTPUT_TOKENS_{provider.upper()} 或縮短輸入）",
                              status=None, retry_after=60, retryable=True, too_large=True) from e
-        if provider == "cloudflare" and _CF_QUOTA_RE.search(str(e.message)):
-            code = 429   # Cloudflare 每日免費 neurons 用完（錯誤碼不一定是 429）：當成每日額度用盡，換下一把金鑰
-        raise _CallError(f"{code}: {e.message}", status=code, retry_after=ra,
+        msg = str(e.message)
+        if provider == "cloudflare" and (_CF_QUOTA_RE.search(msg) or (
+                code == 429 and not _MINUTE_RE.search(msg) and not _CF_TRANSIENT_RE.search(msg))):
+            # Cloudflare 每日免費 neurons 用完：錯誤碼不一定是 429，訊息有時只有「429: Error code: 429」沒有細節（B 實測）。
+            # 排除每分鐘限流與暫時性容量不足之後，一律當成每日額度用盡，換下一把金鑰或丟 QuotaExhausted
+            code = 429
+            msg += "（Cloudflare daily quota）"
+        raise _CallError(f"{code}: {msg}", status=code, retry_after=ra,
                          retryable=code in (408, 409, 429) or code >= 500) from e
     except (openai.APITimeoutError, openai.APIConnectionError) as e:
         raise _CallError(f"{type(e).__name__}: {e}", retryable=True) from e
