@@ -1,0 +1,16 @@
+[
+  {
+    "round": 1,
+    "reviewer_model": "gemini-3.5-flash-lite",
+    "approve": true,
+    "issues": []
+  },
+  {
+    "round": 1,
+    "reviewer_model": "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free",
+    "approve": false,
+    "issues": [
+      "步驟 1（需求分析師）與步驟 2（工程師）的 `next` 欄位為 `null`，若執行引擎依據 `next` 串聯多代理流程，流程會在步驟 1 結束後停止，導致後續工程師與測試員步驟永不執行。建議將步驟 1 的 `next` 設為 2，步驟 2 的 `next` 設為 3。"
+    ]
+  }
+]

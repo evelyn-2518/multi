@@ -1,0 +1,14 @@
+{
+  "task_id": "srdd_notebook_notebook_linker",
+  "group": "g3_ai",
+  "seed": 0,
+  "model": "cloudflare/@cf/qwen/qwen3.8-27b",
+  "status": "ok",
+  "iterations": 0,
+  "self_tests_passed": 9,
+  "self_tests_total": 9,
+  "total_tokens": 30898,
+  "total_cost": 0.047207,
+  "total_time": 216.005,
+  "error": null
+}

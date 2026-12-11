@@ -1,0 +1,6 @@
+{"ts": "2026-12-11T09:22:08+00:00", "step": "step1", "role": "產品經理", "model": "cloudflare/@cf/qwen/qwen3.8-27b", "tokens_in": 1048, "tokens_out": 1360, "cost_usd": 0.0062784, "latency_s": 30.623}
+{"ts": "2026-12-11T09:22:25+00:00", "step": "step2", "role": "架構師", "model": "cloudflare/@cf/qwen/qwen3.8-27b", "tokens_in": 2406, "tokens_out": 879, "cost_usd": 0.0054408, "latency_s": 17.784}
+{"ts": "2026-12-11T09:22:58+00:00", "step": "step3", "role": "專案經理", "model": "cloudflare/@cf/qwen/qwen3.8-27b", "tokens_in": 3250, "tokens_out": 1544, "cost_usd": 0.008776, "latency_s": 32.958}
+{"ts": "2026-12-11T09:23:50+00:00", "step": "step4", "role": "工程師", "model": "cloudflare/@cf/qwen/qwen3.8-27b", "tokens_in": 3464, "tokens_out": 2433, "cost_usd": 0.0125032, "latency_s": 51.674}
+{"ts": "2026-12-11T09:24:13+00:00", "step": "step5", "role": "測試員", "model": "cloudflare/@cf/qwen/qwen3.8-27b", "tokens_in": 4813, "tokens_out": 960, "cost_usd": 0.0076904, "latency_s": 23.316}
+{"ts": "2026-12-11T09:24:33+00:00", "step": "step5_testfix", "role": "測試員", "model": "cloudflare/@cf/qwen/qwen3.8-27b", "tokens_in": 4924, "tokens_out": 919, "cost_usd": 0.0076152, "latency_s": 19.236}

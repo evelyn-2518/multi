@@ -1,0 +1,14 @@
+{
+  "scale": "中",
+  "needs_ui": false,
+  "needs_storage": true,
+  "needs_database": false,
+  "risks": [
+    "id 刪除後重複使用",
+    "標題大小寫與空白驗證錯誤",
+    "連結重複或方向處理錯誤",
+    "related/find_path 的方向與排序錯誤",
+    "notes.json 讀寫與持久化錯誤"
+  ],
+  "decisions": "無 GUI，省略 UI 設計師；資料量小，用 JSON 檔即可，不需要資料庫設計師；專案規模中等，省略專案經理，由需求分析師直接整理功能與介面；依審核意見補上步驟間的 next 串聯。"
+}
