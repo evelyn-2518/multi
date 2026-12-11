@@ -575,6 +575,6 @@ def run_task(task_dir: str, group: str, out_dir: str, model: str, seed: int) -> 
       | Office Event RSVP Tracker | g1 | 15/15 | 3,795 | 86 | 1 次呼叫 |
       | Office Event RSVP Tracker | g2 | 15/15 | 27,374 | 189 | |
       | Office Event RSVP Tracker | g3 | 15/15 | 26,577 | 326 | SOP：需求分析師 → UI 設計師 → 工程師 → 測試員（「UI 設計師」實際是規劃 CLI 輸出格式，不是 GUI）；兩個審核者都通過 |
-    - 第 1 題的 g1、g2 與 g3 是在同一台電腦上分兩個 `run_all` 同時跑的（各組合有自己的鎖），時間指標可能因此略長，報告可以註明。
+    - g3 那一輪（01:45 開始）和 g1、g2 那一輪（第 1 題 g2 起，到第 6 題 g2）是在同一台電腦上分兩個 `run_all` 同時跑的（各組合有自己的鎖），時間指標可能因此略長，報告可以註明。
     - 這兩題的 g3 審核也都是兩個審核者直接通過、沒有意見，和第 30 點的發現一致。
     - **24 個組合目前完成 23 個，只剩 B 的 Block Slide Escape g3**。B 跑完後：`git pull` → `python -m eval.collect` → `eval.sop_judge`（三個評審）→ `python -m experiments.analyze`，並更新 `results/RUN_PLAN.md`。
