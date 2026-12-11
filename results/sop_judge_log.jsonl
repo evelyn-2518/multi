@@ -10,3 +10,7 @@
 {"ts": "2026-12-11T08:57:18+00:00", "step": "sop_judge_final", "role": "judge", "model": "groq/openai/gpt-oss-120b", "tokens_in": 1811, "tokens_out": 504, "cost_usd": 0.00095547, "latency_s": 18.28}
 {"ts": "2026-12-11T08:57:31+00:00", "step": "sop_judge_final", "role": "judge", "model": "groq/openai/gpt-oss-120b", "tokens_in": 1575, "tokens_out": 434, "cost_usd": 0.00082789, "latency_s": 12.752}
 {"ts": "2026-12-11T08:57:31+00:00", "step": "sop_judge_draft", "role": "judge", "model": "groq/openai/gpt-oss-120b", "tokens_in": 1575, "tokens_out": 434, "cost_usd": 0.00082789, "latency_s": 0.0}
+{"ts": "2026-12-11T09:41:23+00:00", "step": "sop_judge_final", "role": "judge", "model": "groq/openai/gpt-oss-120b", "tokens_in": 2196, "tokens_out": 311, "cost_usd": 0.00094549, "latency_s": 2.534}
+{"ts": "2026-12-11T09:41:25+00:00", "step": "sop_judge_final", "role": "judge", "model": "groq/openai/gpt-oss-120b", "tokens_in": 1961, "tokens_out": 273, "cost_usd": 0.00084096, "latency_s": 1.709}
+{"ts": "2026-12-11T09:41:28+00:00", "step": "sop_judge_draft", "role": "judge", "model": "groq/openai/gpt-oss-120b", "tokens_in": 1945, "tokens_out": 290, "cost_usd": 0.00084775, "latency_s": 2.933}
+{"ts": "2026-12-11T09:41:31+00:00", "step": "sop_judge_final", "role": "judge", "model": "groq/openai/gpt-oss-120b", "tokens_in": 2257, "tokens_out": 373, "cost_usd": 0.00100964, "latency_s": 3.198}
