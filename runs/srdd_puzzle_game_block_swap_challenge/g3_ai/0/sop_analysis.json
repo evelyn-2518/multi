@@ -1,0 +1,14 @@
+{
+  "scale": "中",
+  "needs_ui": false,
+  "needs_storage": false,
+  "needs_database": false,
+  "risks": [
+    "連鎖與重力掉落邏輯錯誤",
+    "配對偵測與去重錯誤",
+    "計分公式錯誤",
+    "狀態與例外處理不符",
+    "修改傳入盤面"
+  ],
+  "decisions": "不需要 GUI、儲存或資料庫，因此省略 UI 設計師、資料工程師與資料庫工程師；加入「核心邏輯工程師」負責 Game 與 find_matches，並加入「入口檔工程師」負責 main.py 的 CLI 與整合，確保入口檔與核心邏輯分離且符合介面。"
+}

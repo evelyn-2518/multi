@@ -1,0 +1,14 @@
+{
+  "scale": "中",
+  "needs_ui": false,
+  "needs_storage": true,
+  "needs_database": false,
+  "risks": [
+    "日期驗證錯誤",
+    "email 正規化與合法性判斷錯誤",
+    "response_rate 分母為零",
+    "JSON 讀寫與 id 遞增錯誤",
+    "排序與回傳格式不符"
+  ],
+  "decisions": "不需要 GUI 與資料庫；資料量小，用 events.json 即可。加入 UI 設計師以規劃 CLI 輸出格式與錯誤訊息，確保介面規格中的 CLI 行為一致。"
+}
