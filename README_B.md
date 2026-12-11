@@ -582,3 +582,14 @@ def run_task(task_dir: str, group: str, out_dir: str, model: str, seed: int) -> 
     - A 的電腦有 NVIDIA RTX 4050（6 GB），實測 `ollama/phi4-mini-8k` 是 **100% GPU**，不用像 B 的電腦那樣在晚上用 CPU 慢慢跑。
     - A 現在用 `python -m eval.sop_judge --judges ollama/phi4-mini-8k` 評目前所有的 SOP（Block Slide Escape 的 g3 還沒跑，所以先不含它），跑完把 `results/sop_scores.jsonl`、`results/sop_judge_log.jsonl` 推上來。
     - **B 請不要同時跑 Phi-4-mini**，以免 `sop_scores.jsonl` 衝突。B 跑完 Block Slide g3 並推上來後，A 會再用同一指令補評（評分程式是增量的，只會評缺的那幾筆）。GPT-OSS 與 Muse Ember 仍由 B 負責。
+34. **決定：補 seed 1，只補 4 題，由 A 跑；Muse Ember 仍由 B 負責（2026-12-12）**：
+    - **補的 4 題（同一題三組一起補，都用 `cloudflare/@cf/qwen/qwen3.8-27b`、seed 1）**：
+      - Data Correlation Analyzer：g3 失敗（0/15）。
+      - Puzzle Path Finder：g1 失敗（2/15）。
+      - Block Swap Challenge：g3 13/15。
+      - Calculation Assistant：正常的對照組。
+      這 4 題涵蓋 seed 0 所有的失敗情況，用來看失敗是不是偶然；照第 11 點的原則，不會只重跑失敗的那一個 run。
+    - 預估約 38 萬 tokens。A 現在先用還有額度的 key 開始跑，額度用完就等 08:00 重置再接著跑。跑完會推上來，並在這裡更新。
+    - **B 不用跑 seed 1**。`eval.collect`、`analyze` 會自動把 seed 1 一起算進去；報告的主要比較建議仍以 8 題的 seed 0 為準，seed 1 拿來看變異。
+    - **Muse Ember 評分仍由 B 跑，用 B 自己的 OpenRouter**。seed 1 的 g3 審核用的是 A 的 OpenRouter，不會佔用 B 的每日約 50 次。B 那邊當天要用到 OpenRouter 的，只有 Block Slide g3 的審核（1～2 次）和 Muse Ember 評分（seed 0 的 24 份 SOP，加上 seed 1 的 12 份，共約 36 次），一天內做得完。**請等 A 推上 seed 1 之後再跑**，一次評完。
+    - Phi-4-mini 照第 33 點由 A 跑，seed 1 的 SOP 也會由 A 補評。
