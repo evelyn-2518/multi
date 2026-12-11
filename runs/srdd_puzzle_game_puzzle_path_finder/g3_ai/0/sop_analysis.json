@@ -1,0 +1,13 @@
+{
+  "scale": "中",
+  "needs_ui": false,
+  "needs_storage": true,
+  "needs_database": false,
+  "risks": [
+    "迴圈偵測與 path/steps 的邊界定義錯誤",
+    "min_arrows 搜尋空間過大導致效能問題",
+    "progress.json 最佳紀錄比較邏輯錯誤",
+    "Puzzle 內部狀態被外部修改污染"
+  ],
+  "decisions": "無 GUI，省略 UI 設計師；min_arrows 需要搜尋演算法，加入演算法設計師以規劃 BFS/狀態空間策略；資料量小，用 JSON 檔即可，不需要資料庫設計師。"
+}
