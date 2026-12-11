@@ -551,3 +551,12 @@ def run_task(task_dir: str, group: str, out_dir: str, model: str, seed: int) -> 
     - **剩下 3 題的分配（兩台之間沒有鎖，請照這個分）**：**A 跑 Block Swap Challenge（三組重跑）與 Office Event RSVP Tracker（都用 Cloudflare，12-12 早上 8 點額度重置後開始）**；**B 跑 Block Slide Escape 的 g3**（`--tasks srdd_puzzle_game_block_slide_escape --model cloudflare/@cf/qwen/qwen3.8-27b`，和它的 g1、g2 同一個供應商）。
     - Block Swap Challenge 之前在 A 電腦用 Groq 舊設定跑過 g1、g2，條件不一致，不使用、沒推上 git，會整題重跑。
     - 審核意見沒被採納（B 第 10 點）與 seed 1（第 11 點）：等 8 題 seed 0 跑完再一起決定。
+30. **g3 審核的真實情況，更正 B 第 10 點（2026-12-12 凌晨）**：
+    - **不是「審核意見都沒被採納」**。逐題看 `reviews.json` 與 `log.jsonl`，已完成的 5 題 g3：
+      - Expense Categorizer、Puzzle Path Finder、Calculation Assistant：**兩個審核者都通過**，流程不會進修正步驟，所以 `sop.json` 與 `sop_draft.json` 相同是正常的。
+      - Data Correlation Analyzer：Nemotron 不通過，有進 `sop_refine_r1`，但它提的 2 點**都和 SOP 硬性規定衝突**：測試本來就規定用 pytest（`agents/sop_generator.py` 第 45、47 行）；`on_test_fail` 規定只能指向一個工程師步驟（第 119 行的驗證）。修正提示詞寫明「意見與需求或規定衝突時以規定為準」，所以模型保留原 SOP 是正確行為。
+      - Notebook Linker：Nemotron 不通過，模型**有採納**，把步驟 1、2 的 `next` 從 `null` 改成 2、3，`sop.json` 與 `sop_draft.json` 的 md5 不同。這個改動不影響執行，因為執行器本來就照順序跑。
+    - **真正值得寫進報告的發現**：Gemini Flash-Lite 對 7 份 SOP（含 2 題開發題）全部通過、0 個意見，單次只輸出約 16 token，形同自動放行。所有實質意見都來自 Nemotron，而且多半是格式上的意見或與規定衝突的建議。也就是說，在 `REVIEW_ROUNDS=1` 下，多模型審核對 SOP 幾乎沒有實質影響。
+    - **影響**：改「修正 SOP」的提示詞，對 3 題（審核者都通過）完全沒有作用，對 Data Correlation 只會讓模型去違反規定，因此 A 傾向**不改提示詞、不重跑 g3**。是否改審核方式，等 A 與 B 討論決定。
+    - **目前進度（A）**：第 1 題 Block Swap Challenge、第 6 題 Office Event RSVP Tracker 從 12-12 01:34 起**只跑 g1、g2**（Cloudflare），跑完自動推上來。兩題的 g3 等上面的決定後再跑。
+    - **請 B**：Block Slide Escape 的 g3 也**先暫緩**，等決定後 A 會在這裡更新。g1、g2 的評估和評分可以照常做。
