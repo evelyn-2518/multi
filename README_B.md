@@ -564,3 +564,17 @@ def run_task(task_dir: str, group: str, out_dir: str, model: str, seed: int) -> 
     - 理由見第 30 點。「審核對 SOP 幾乎沒有實質影響」當成研究發現寫進報告，由 B 的分析章節引用 `results/table_review.md`。
     - A 已開始跑第 1、6 題的 g3（與 g1、g2 同時進行，跑完自動推上來）。
     - **請 B 照原流程跑 Block Slide Escape 的 g3**（`--tasks srdd_puzzle_game_block_slide_escape --groups g3_ai --model cloudflare/@cf/qwen/qwen3.8-27b`），第 30 點的暫緩取消。
+32. **A 負責的實驗全部完成，已推上 GitHub（2026-12-12 凌晨，commit 8ed6f73、38f3ee0）**：
+    - 第 1 題 Block Swap Challenge、第 6 題 Office Event RSVP Tracker，三組都用 `cloudflare/@cf/qwen/qwen3.8-27b`、seed 0，全部 `status=ok`。下表的隱藏驗收是 A 用 `eval.acceptance.run_acceptance` 先自己驗的，正式數字以 B 的 `eval.collect` 為準。
+
+      | 題目 | 組別 | 隱藏驗收 | tokens | 時間（秒） | 備註 |
+      |---|---|---|---|---|---|
+      | Block Swap Challenge | g1 | 15/15 | 25,755 | 263 | |
+      | Block Swap Challenge | g2 | 15/15 | 42,532 | 474 | |
+      | Block Swap Challenge | g3 | 13/15 | 55,358 | 570 | SOP：需求分析師 → 核心邏輯工程師 → 入口檔工程師 → 測試員；兩個審核者都通過；修正 2 輪後自我測試 6/11 |
+      | Office Event RSVP Tracker | g1 | 15/15 | 3,795 | 86 | 1 次呼叫 |
+      | Office Event RSVP Tracker | g2 | 15/15 | 27,374 | 189 | |
+      | Office Event RSVP Tracker | g3 | 15/15 | 26,577 | 326 | SOP：需求分析師 → UI 設計師 → 工程師 → 測試員（「UI 設計師」實際是規劃 CLI 輸出格式，不是 GUI）；兩個審核者都通過 |
+    - 第 1 題的 g1、g2 與 g3 是在同一台電腦上分兩個 `run_all` 同時跑的（各組合有自己的鎖），時間指標可能因此略長，報告可以註明。
+    - 這兩題的 g3 審核也都是兩個審核者直接通過、沒有意見，和第 30 點的發現一致。
+    - **24 個組合目前完成 23 個，只剩 B 的 Block Slide Escape g3**。B 跑完後：`git pull` → `python -m eval.collect` → `eval.sop_judge`（三個評審）→ `python -m experiments.analyze`，並更新 `results/RUN_PLAN.md`。
