@@ -711,3 +711,24 @@ def run_task(task_dir: str, group: str, out_dir: str, model: str, seed: int) -> 
 37. **主 README 與 `.env.example` 更新（2026-12-12）**：
     - `README.md`：主模型改為 `cloudflare/@cf/qwen/qwen3.8-27b` 並說明為什麼不用 Groq；補上 `CLOUDFLARE_API_KEY` 與備用金鑰；Ollama 有 GPU 會自動使用；`run_all` 的續跑、失敗重跑、檔案鎖；`runs/srdd_*` 進版控；新增 `report/`；指令一律改成 `python -m ...`（`eval/`、`experiments/` 用檔案路徑執行會找不到 `common`）。
     - `.env.example`：加 `CLOUDFLARE_API_KEY`、`RPM_CLOUDFLARE=30`，`MAIN_MODEL` 改為 Cloudflare。**B 的 `.env` 若還是 `groq/qwen/qwen3.8-27b`，請記得跑 `run_all` 時加 `--model cloudflare/@cf/qwen/qwen3.8-27b`**（或改自己的 `.env`）。
+38. **seed 1 全部完成，B 可以補評分與分析了（2026-12-12 晚上，commit 3615eed、f2bfa0b）**：
+    - 4 題 × 3 組全部 `status=ok`，加上 8 題 seed 0，共 **36 個 run 齊全**。下表是 A 用 `eval.acceptance` 先檢查的結果，正式以 B 的 `eval.collect` 為準：
+
+      | 題目 | g1 s0→s1 | g2 s0→s1 | g3 s0→s1 | seed 1 tokens（g1／g2／g3） |
+      |---|---|---|---|---|
+      | Data Correlation | 15→15 | 15→15 | **0/8→15/15** | 10,646／25,698／30,530 |
+      | Puzzle Path Finder | **2→15** | 15→**14** | 14→14 | 20,089／39,428／74,063 |
+      | Block Swap Challenge | 15→13 | 15→15 | 13→15 | 25,301／54,621／59,664 |
+      | Calculation Assistant | 14→15 | 15→15 | 15→15 | 3,549／14,650／15,446 |
+
+    - 12 個 run 的平均通過率（A 試算）：g1 0.906、g2 0.994、g3 0.894；滿分的 run：g1 8/12、g2 11/12、g3 8/12。
+    - **`report/結果分析.md` 有四處要跟著改**（A 沒有動 B 的檔案）：
+      1. **第 2.1 節「g2 全部滿分、變異數為零」不再成立**：Puzzle Path Finder g2 seed 1 是 14/15。可改成「g2 最穩定，12 個 run 有 11 個滿分，最差也有 14/15」。
+      2. **第 2.2、2.3 節「Data Correlation 那種整題崩掉不能用雜訊解釋」要改寫**：seed 1 同一題 g3 是 15/15。這次 SOP 只有一個工程師角色、只產出 `main.py`，沒有拆檔。失敗原因（多角色拆檔後漏了對外介面）仍然成立，但它是「某次生成的 SOP 剛好這樣拆」才出現，不是每次都會發生。g1 的 Puzzle Path Finder 也從 2/15 變成 15/15，所以大幅失分同樣會隨 seed 改變。
+      3. **第 4 節「審核幾乎沒有影響」要加一個反例**：Data Correlation g3 seed 1，Nemotron 提出 2 點意見（CLI 輸出格式沒寫清楚、測試沒要求驗證格式），**兩點都被採納**，三個步驟的 instruction 與 acceptance 都改得更具體，見 `results/case_srdd_data_data_correlation_analyzer_s1.md`。目前 12 份 g3 SOP：9 份兩個審核者直接通過、2 份修正後有改變、1 份因意見和硬性規定衝突而維持原樣。**但不能說 15/15 是審核造成的**，沒有「同一份初版、不經審核」的對照。
+      4. **統計用語**：第 16 點寫「AI SOP 不比人工 SOP 差在統計上成立」太強，p = 0.25 只代表沒測出差異；請以 `結果分析.md` 第 2.1 節的寫法（沒有證據顯示較差，不能說一樣好）為準。
+    - 解讀 seed 1 時要寫進限制：補的 4 題都是 seed 0 有組別失分的題目，seed 1 平均較高有一部分是回歸平均，**不要單獨拿 seed 1 的平均和 seed 0 比**；檢定時同一題的兩個 seed 先平均再比。
+    - **Phi-4-mini 補評完成**：新增 13 筆，現在 36 份 SOP（12 份 g2、12 份 g3 最終版、12 份 g3 初版）全部評完且解析成功。只推 `sop_scores.jsonl` 與 `sop_judge_log.jsonl`，沒推 `results.csv`、`judge_agreement.csv`。
+    - **第 21 點的快取 bug 已修**：`common/llm.py` 的空回應不再寫入快取，舊的空快取也會被忽略，新增測試 `test_empty_response_is_not_cached`。只處理「空的」回應；「有內容但無法解析」的仍會快取，所以 **B 的 `_drop_cached_response()` 請保留**。A 電腦的快取裡沒有空回應，已完成的 run 不受影響。全部測試 133 項通過。
+    - `results/sop_stats.md` 與 `report/系統實作.md` 第 3.3、4 節已更新到 12 份 g3 SOP（3～5 步、平均 3.67、5 種流程）。
+    - **請 B 接著做**：`git pull` → `python -m eval.collect` → 用 GPT-OSS 與 Muse Ember 補評 seed 1 的 SOP → `python -m eval.sop_judge --skip-judging` → `python -m experiments.analyze` → 更新 `report/結果分析.md`。

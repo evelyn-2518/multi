@@ -452,3 +452,27 @@ def test_cloudflare_bare_429_is_quota(monkeypatch):
             llm._call_openai_compat("cloudflare", "@cf/qwen/qwen3.8-27b", [{"role": "user", "content": "x"}], 0, 0, False)
         except llm._CallError as e:
             assert e.looks_quota is quota, text
+
+
+def test_empty_response_is_not_cached(tmp_path, monkeypatch):
+    """空回應不寫入快取；舊的空快取也不使用，重試才會真的重新呼叫。"""
+    import json
+    from common import llm
+    monkeypatch.setattr(llm, "CACHE_DIR", tmp_path)
+    replies = ["", "  \n", "ok"]
+    calls = []
+
+    def fake(*a, **k):
+        calls.append(1)
+        return replies[len(calls) - 1], 1, 1
+
+    monkeypatch.setattr(llm, "_invoke", fake)
+    msgs = [{"role": "user", "content": "q"}]
+    model = "gemini-3.5-flash-lite"
+    assert llm.call(model, msgs).strip() == ""
+    assert not list(tmp_path.glob("*.json"))
+    (tmp_path / f"{llm._cache_key(model, msgs, 0.7, None, False)}.json").write_text(
+        json.dumps({"text": ""}), "utf-8")
+    assert llm.call(model, msgs).strip() == ""      # 舊的空快取被忽略
+    assert llm.call(model, msgs) == "ok"
+    assert llm.call(model, msgs) == "ok" and len(calls) == 3   # 正常回應照樣快取

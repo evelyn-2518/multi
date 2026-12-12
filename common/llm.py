@@ -781,6 +781,8 @@ def call(model: str, messages: list[dict], *, temperature: float = 0.7, seed: in
             cached = json.loads(cache_path.read_text("utf-8"))
         except ValueError:
             cached = None
+    if cached is not None and not (cached.get("text") or "").strip():
+        cached = None   # 舊版存下的空回應：當成沒有快取，重新呼叫
 
     if cached is not None:
         text = cached["text"]
@@ -793,7 +795,8 @@ def call(model: str, messages: list[dict], *, temperature: float = 0.7, seed: in
         text = strip_think(text)
         latency = round(time.time() - t0, 3)
         cost = _cost(model, tin, tout)
-    if cached is None and not getattr(_tls, "truncated", False):
+    # 空回應不寫入快取，否則重試（參數相同、快取鍵相同）只會重讀同一份空回應
+    if cached is None and not getattr(_tls, "truncated", False) and (text or "").strip():
         CACHE_DIR.mkdir(parents=True, exist_ok=True)
         tmp = cache_path.with_suffix(f".{os.getpid()}.{threading.get_ident()}.tmp")
         tmp.write_text(json.dumps({"model": model, "text": text, "tokens_in": tin, "tokens_out": tout,
