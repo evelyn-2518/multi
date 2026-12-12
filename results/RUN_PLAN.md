@@ -31,7 +31,9 @@
 | `srdd_puzzle_game_puzzle_path_finder` | 3/3（g1_nosop, g2_human, g3_ai） | A | cloudflare |
 | `srdd_tools_utilities_calculation_assistant` | 3/3（g1_nosop, g2_human, g3_ai） | A | cloudflare |
 
-**24 個組合全部完成（seed 0），全部 `status=ok`；另有 A 補的 seed 1 共 3 個 run，合計 27 個。**
+**24 個組合全部完成（seed 0），另有 4 題補 seed 1（12 個 run，A 負責），合計 36 個 run，全部 `status=ok`。**
+seed 1 的 4 題是刻意挑 seed 0 有組別失分的題目（Data Correlation、Puzzle Path Finder、Block Swap、Calculation Assistant），
+因此 **seed 1 的平均較高有一部分來自回歸平均，不可以單獨拿 seed 1 和 seed 0 的平均比較**（§5 第 38 點）。
 Block Swap Challenge 先前在 A 電腦用 Groq 舊設定跑的 g1、g2 條件不一致，沒有採用、整題已用 Cloudflare 重跑（§5 第 29、32 點）。
 
 ## 各模型的呼叫次數與用量
@@ -67,6 +69,8 @@ Block Swap Challenge 先前在 A 電腦用 Groq 舊設定跑的 g1、g2 條件�
 | 2026-12-12 | A | Block Swap Challenge 三組、Office Event RSVP Tracker 三組（§5 第 32 點）；Phi-4-mini 評完 23 份 SOP；開始跑 seed 1 的 4 題 |
 | 2026-12-12 | B | 彙整 A 的 6 個新 run 與 seed 1（`eval.collect`，數字與 A 的隱藏驗收完全一致）；GPT-OSS 補評 9 份、Muse Ember 評完 28 份 SOP；重跑 `analyze` |
 | 2026-12-12 晚 | B | **Block Slide Escape g3 跑完（63,009 tokens、597 秒、隱藏驗收 15/15）→ 24/24 齊全。** 08:17 那次因 Cloudflare 額度失敗、半成品自動刪除；21:33 重跑成功 |
+| 2026-12-12 晚 | A | seed 1 剩下 3 題跑完（Data Correlation、Puzzle Path Finder、Calculation Assistant），共 12 個 seed 1 run；Phi-4-mini 補評到 36 份 |
+| 2026-12-12 深夜 | B | 彙整 36 個 run（每一格都和 A 的試算一致）；GPT-OSS 與 Muse Ember 補評 seed 1 的 18 筆 → 評分共 109 筆；修 `analyze.py` 的每題明細／檢定不一致並新增逐 seed 對照表；照 A 第 38 點改完 `report/結果分析.md` 四處 |
 
 ## 中斷與續跑規則（§24、§27）
 

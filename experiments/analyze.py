@@ -197,7 +197,12 @@ def write(path: Path, text: str) -> None:
 
 
 HEADER_NOTE = ("> 本檔由 `python -m experiments.analyze` 產生。題數受免費 API 額度限制"
-               "（方案 C：8 題 × 3 組 × seed 0），所有檢定結論以「趨勢」表述。\n")
+               "（方案 C：8 題 × 3 組 × seed 0，另對 4 題補 seed 1，共 36 個 run），"
+               "所有檢定結論以「趨勢」表述；檢定以題目為單位，同題的多個 seed 先平均。\n"
+               ">\n"
+               "> **seed 1 的 4 題是刻意挑 seed 0 有組別失分的題目**（Data Correlation、"
+               "Puzzle Path Finder、Block Swap、Calculation Assistant），因此 seed 1 的平均較高"
+               "有一部分來自回歸平均，**不要單獨拿 seed 1 的平均和 seed 0 比**。\n")
 
 
 # ---------------------------------------------------------------- RQ1
@@ -234,7 +239,7 @@ def table_rq1(rows: list[dict]) -> None:
     balanced_needed = len(ns) > 1
 
     lines += [f"## 平衡比較：只用三組都完成的 {len(full)} 題"
-              + ("（**報告請引用這一張**）" if balanced_needed else ""), ""]
+              + ("（**報告請引用這一張**）" if balanced_needed else "（與上表相同，三組都齊）"), ""]
     if not full:
         lines += ["目前沒有任何題目三組都完成。", ""]
     else:
@@ -261,23 +266,66 @@ def table_rq1(rows: list[dict]) -> None:
                 f"| {ms([num(r, 'total_time') for r in v], 0)} |")
         lines.append("")
 
-    lines += ["## 每題明細（驗收通過率）", "",
-              "| 題目 | 類型 | " + " | ".join(GROUP_ZH[g] for g in GROUPS) + " |",
-              "| --- | --- | " + " | ".join("---" for _ in GROUPS) + " |"]
+    # 每題明細：同一題多個 seed 先平均，和下面的 Wilcoxon 檢定用同一組數字。
+    # （舊版只取 m[0]，有 seed 1 之後會默默只顯示 seed 0，和檢定不一致。）
     types = {r["task_id"]: r.get("type", "") for r in rows}
-    for t in sorted({r["task_id"] for r in rows}):
+    all_tasks = sorted({r["task_id"] for r in rows})
+    seeds_of = {t: sorted({str(r["seed"]) for r in rows if r["task_id"] == t}) for t in all_tasks}
+    multi = [t for t in all_tasks if len(seeds_of[t]) > 1]
+
+    lines += ["## 每題明細（驗收通過率，同題多個 seed 先平均）", "",
+              "| 題目 | 類型 | seed | " + " | ".join(GROUP_ZH[g] for g in GROUPS) + " |",
+              "| --- | --- | --- | " + " | ".join("---" for _ in GROUPS) + " |"]
+    for t in all_tasks:
         cells = []
         for g in GROUPS:
             m = [r for r in rows if r["task_id"] == t and r["group"] == g]
             if not m:
                 cells.append("—")
-            else:
-                r = m[0]
-                flag = " ⚠️" if r.get("collect_error") == "1" else ""
-                cells.append(f"{fmt(num(r, 'pass_rate'), 2)} ({r.get('executability', '')}分){flag}")
-        cells_s = " | ".join(cells)
-        lines.append(f"| {t.replace('srdd_', '')} | {types.get(t, '')} | {cells_s} |")
-    lines += ["", "⚠️ = pytest 在收集階段就失敗（介面規格要求的名稱沒有在 `main.py` 提供）。", ""]
+                continue
+            pr = mean([num(r, "pass_rate") for r in m])
+            ex = mean([num(r, "executability") for r in m])
+            flag = " ⚠️" if any(r.get("collect_error") == "1" for r in m) else ""
+            ex_s = f"{ex:.0f}" if len(m) == 1 else f"{ex:.1f}"
+            cells.append(f"{fmt(pr, 2)} ({ex_s}分){flag}")
+        lines.append(f"| {t.replace('srdd_', '')} | {types.get(t, '')} "
+                     f"| {len(seeds_of[t])} | {' | '.join(cells)} |")
+    lines += ["", "⚠️ = 該題至少有一個 seed 的 pytest 在收集階段就失敗"
+              "（介面規格要求的名稱沒有在 `main.py` 提供）。", ""]
+
+    # 逐 seed 對照：補了 seed 1 的題目，變異有多大
+    if multi:
+        lines += ["## 補了 seed 1 的題目：逐 seed 對照", "",
+                  "**這 4 題是刻意挑 seed 0 有組別失分的題目**，所以 seed 1 的數字普遍較好，"
+                  "有一部分來自回歸平均。**不要單獨拿 seed 1 的平均和 seed 0 比**；",
+                  "這張表的用途是看「單一 run 的結果有多不穩定」。", "",
+                  "| 題目 | " + " | ".join(f"{GROUP_ZH[g]} s0 → s1" for g in GROUPS) + " |",
+                  "| --- | " + " | ".join("---" for _ in GROUPS) + " |"]
+        for t in multi:
+            cells = []
+            for g in GROUPS:
+                parts = []
+                for sd in seeds_of[t]:
+                    m = [r for r in rows if r["task_id"] == t and r["group"] == g
+                         and str(r["seed"]) == sd]
+                    parts.append(f"{m[0].get('passed', '?')}/{m[0].get('total', '?')}" if m else "—")
+                cells.append(" → ".join(parts))
+            lines.append(f"| {t.replace('srdd_', '')} | {' | '.join(cells)} |")
+        flips = []
+        for t in multi:
+            for g in GROUPS:
+                v = [num([r for r in rows if r["task_id"] == t and r["group"] == g
+                          and str(r["seed"]) == sd][0], "pass_rate")
+                     for sd in seeds_of[t]
+                     if [r for r in rows if r["task_id"] == t and r["group"] == g
+                         and str(r["seed"]) == sd]]
+                if len(v) > 1 and (max(v) - min(v)) >= 0.5:
+                    flips.append(f"{t.replace('srdd_', '')} 的 {GROUP_ZH[g]}"
+                                 f"（{fmt(min(v), 2)} ↔ {fmt(max(v), 2)}）")
+        lines += ["", f"通過率在兩個 seed 之間差距 ≥ 0.5 的組合共 {len(flips)} 個"
+                  + ("：" + "、".join(flips) if flips else "") + "。",
+                  "**同一題同一組只換一個 seed 就能從幾乎全掛變成滿分，"
+                  "所以單一 run 的失分不能當成組別差異的證據。**", ""]
 
     lines += ["## g2 人工 SOP vs g3 AI SOP（Wilcoxon signed-rank，以題目為單位）", ""]
     for field, label, nd in [("pass_rate", "驗收通過率", 3), ("executability", "可執行性", 2)]:

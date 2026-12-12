@@ -1,5 +1,5 @@
 dimension,dimension_zh,alpha_ordinal,n_judges,n_sops
-completeness,完整性,0.1337,3,18
-reasonableness,合理性,-0.2349,3,18
-executability,可執行性,-0.1417,3,18
-conciseness,精簡度,-0.1929,3,18
+completeness,完整性,0.0933,3,24
+reasonableness,合理性,-0.2247,3,24
+executability,可執行性,-0.1174,3,24
+conciseness,精簡度,-0.1795,3,24
