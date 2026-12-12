@@ -1,0 +1,5 @@
+dimension,dimension_zh,alpha_ordinal,n_judges,n_sops
+completeness,完整性,-0.16,2,16
+reasonableness,合理性,-0.6521,2,16
+executability,可執行性,0.0,2,16
+conciseness,精簡度,-0.4337,2,16

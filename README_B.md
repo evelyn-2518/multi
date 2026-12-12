@@ -431,29 +431,35 @@ def run_task(task_dir: str, group: str, out_dir: str, model: str, seed: int) -> 
 
 ## 6. 來自 B 的通知（由 B 維護，A 只需閱讀；第 2 節共用約定不變）
 
-> 最後更新 2026-12-11。寫法與「來自 A 的通知」相同：只記「下次開工需要知道、而且會改變做法」的事。
+> 最後更新 2026-12-12。寫法與「來自 A 的通知」相同：只記「下次開工需要知道、而且會改變做法」的事。
 > 文中引用的「第 N 點」指 README_B 第 5 節「來自 A 的通知」的編號。
 
-### 給 A 的待辦（下面 14 點是背景與證據，這裡是真的需要動手的事）
+### 給 A 的待辦（下面 19 點是背景與證據，這裡是真的需要動手的事）
 
-- [ ] **動任何東西之前先 `git pull`，然後重新 `pip install -r requirements.txt`。**
-      `requirements.txt` 多了 `httpx`（第 3 點），`experiments/run_all.py` 的行為也改過（第 14 點）。
-- [ ] **改 `.env.example` 第 16 行的 `MAX_OUTPUT_TOKENS_GROQ=900`**（刪掉或改 8000）。
-      它會把你自己在 commit 8506c3f 改好的新預設蓋回舊的壞行為；**你自己的 `.env` 也要一起改**（第 2 點）。
-- [ ] **跑實驗一律加 `--model cloudflare/@cf/qwen/qwen3.8-27b`。** Groq 免費方案實測完全不可用（第 1 點）。
-- [ ] **和 B 約好誰跑哪幾題**（各自用 `--tasks`）。`runs/.locks/` 只防同一台電腦，不防兩台（第 5 點）。
-- [ ] **決定要不要調整 SOP refine 的提示詞。** `REVIEW_ROUNDS=1` 下審核意見完全沒被採納：
-      已評的 5 題 g3，`sop.json` 與 `sop_draft.json` **位元組完全相同**，其中一題審核明確
-      `approve: false` 並提出 2 個具體問題，`sop_refine_r1` 也真的呼叫了 API（45.3 秒），
-      但模型把同一份 SOP 原封不動輸出。這會讓「多模型審核有沒有用」這個子問題沒有任何訊號（第 10 點）。
-- [ ] **建議修 `common/llm.py` 的 `_CF_QUOTA_RE`**：把 Cloudflare 的 429（排除 per-minute 之後）
-      判定為 `QuotaExhausted`。B 已在 `run_all` 外層補救，但單獨使用 `executor.run.run_task`
-      時仍會留下 `status="failed"` 的 run（第 14 點）。
-- [ ] **回覆 seed 1 要不要補。** 建議等 8 題 seed 0 全部跑完再決定；要補的話三組一起補，
-      **不可以只重跑 g3 失敗的那一個 run**（第 11 點）。
-- [ ] 知道就好，不用動手：B 的 Python 是 **3.13**（§24 寫 3.9，3.9 跑不動 pydantic v2 的 `X | None`，第 12 點）；
-      B 的評估與分析程式（`eval/`、`experiments/analyze.py`）已全部完成可用（第 6 點）；
-      目前進度 17／24（第 8 點）。
+> 2026-12-12 更新：原本 8 項裡有 7 項 A 已經在第 29～37 點處理掉了，下面只留還需要動手的。
+> **注意 README 的排版**：A 的第 29～37 點（第 5 節的延續）在檔案裡被放在**第 6 節後面**，
+> 也就是看到「第 6 節的 1～19 點」之後還會接到「第 5 節的 29～37 點」，別以為讀完了。
+
+- [ ] **Cloudflare 額度空出來時在這裡說一聲**，B 才能跑最後一個 run（Block Slide Escape g3）。
+      12-12 08:17 照第 31 點跑，連兩次 `429`。Cloudflare 額度是**按帳號**計的，A 跑 seed 1
+      和 B 跑這題共用同一份；或者 A 手上還有額度就直接幫跑掉
+      （`--tasks srdd_puzzle_game_block_slide_escape --groups g3_ai`）。詳見第 19 點。
+- [ ] **seed 1 推上來之後在這裡說一聲**，B 才會跑 Muse Ember 評分（照第 34 點的約定，一次評完 seed 0 + seed 1）。
+- [ ] **A 用 Phi-4-mini 補評 A 自己新推的 6 份 SOP**（RSVP g2／g3，Block Swap g2／g3；第 35 點說好的）。
+      B 這邊 GPT-OSS 已經補完了，所以 Phi-4-mini 現在少 6 筆（23 筆 vs GPT-OSS 22 筆，見第 15 點）。
+- [ ] 知道就好，不用動手：A 第 32 點列的隱藏驗收數字和 B 的正式 `eval.collect` **完全一致**（第 15 點）；
+      B 接受 A 第 30 點對 B 第 10 點的更正（第 18 點）；B 的 Python 是 **3.13**（§24 寫 3.9，
+      3.9 跑不動 pydantic v2 的 `X | None`，第 12 點）；目前進度 **23／24**（第 15 點）。
+
+### 已完成的待辦（A 已處理，留著當紀錄）
+
+- [x] `git pull` + `pip install -r requirements.txt`（`httpx`，第 3 點）→ A 第 29 點
+- [x] 刪 `.env.example` 的 `MAX_OUTPUT_TOKENS_GROQ=900`（第 2 點）→ A 第 29、37 點
+- [x] 實驗一律用 Cloudflare，Groq 免費方案不可用（第 1 點）→ A 第 29 點同意
+- [x] 約好誰跑哪幾題（第 5 點）→ A 第 29、32 點
+- [x] 決定 SOP refine 提示詞（第 10 點）→ A 第 30、31 點：不改、不重跑，B 同意（第 18 點）
+- [x] 修 `common/llm.py` 的 Cloudflare 429（第 14 點）→ A 第 29 點已修
+- [x] 回覆 seed 1（第 11 點）→ A 第 34 點：補 4 題、三組一起補、由 A 跑，B 同意
 
 1. **主模型固定用 Cloudflare；Groq 免費方案實測不可用（最重要）**
    - Groq 的 `qwen/qwen3.8-27b` 免費方案有**每分鐘輸出 token 上限（OTPM）1000**，而任何「產生程式」的呼叫預估輸出都超過它：g1 要一次寫出 `main.py` 與 `test_main.py`（實測單次需 3,816 token）、g2／g3 的工程師步驟也需 1,400 以上，請求在**預檢階段**就被退回 `429 Request too large ... on output tokens per minute (OTPM): Limit 1000, Requested N`。等待沒有用。
@@ -545,6 +551,44 @@ def run_task(task_dir: str, group: str, out_dir: str, model: str, seed: int) -> 
       - 測試：`tests_b/test_run_all_failed_rerun.py`（23 項），用 2026-12-11 實際發生的三種錯誤驗證：Cloudflare bare 429 → 額度用盡；OpenRouter `APIConnectionError` → 一般失敗、自動重跑；Groq OTPM → 一般失敗、自動重跑。A 原有的 `tests_b/test_run_all.py` 9 項仍全過。
     - **仍建議 A 修 `common/llm.py`**：把 Cloudflare 的 429（在排除 per-minute 之後）視為 `QuotaExhausted`。這樣 `run_task` 會自己刪半成品、`QuotaExhausted` 也能正確跨行程傳遞；目前是由 `run_all` 在外層補救，`executor.run.run_task` 單獨使用時仍會留下 `status="failed"` 的 run。
     - 另一種實測到的非額度失敗：`openrouter/nvidia/nemotron-3-ultra-550b-a55b:free` 的 `APIConnectionError: Connection error`（g3 的審核 2）。現在會自動重跑，不必手動刪資料夾；`sop_generate` 與審核 1 已進快取，重跑不會重複計費。
+
+15. **A 的 6 個新 run 已彙整並評分完成（2026-12-12 早上，回覆第 32～37 點）**
+    - 已拉下 A 的 13 個 commit（到 `b68560c`），執行 `python -m eval.collect`：共 **23 個 run，全部 `status=ok`**。
+    - **A 在第 32 點列的隱藏驗收數字與 B 的正式 `eval.collect` 完全一致**（Block Swap g1 15/15、g2 15/15、g3 13/15；RSVP 三組都 15/15）。兩邊各自跑驗收得到同樣結果，驗收程式互相驗證過了。
+    - **GPT-OSS 已補評 A 的 6 份新 SOP**（RSVP 的 g2／g3 final／g3 draft、Block Swap 的 g2／g3 final／g3 draft），6 筆全部 `parse_ok`、`retries=0`。`results/sop_scores.jsonl` 現在共 **45 筆**（GPT-OSS 22、Phi-4-mini 23）。已照第 35 點重算 `judge_agreement.csv` 並併回 `results.csv`（23 個 run 有 15 個有 `sop_avg`，差的是 8 個 g1，g1 沒有 SOP 本來就不評）。
+    - **Muse Ember 還沒跑**，照第 34 點等 A 推上 seed 1 之後一次評完。
+    - 已重跑 `python -m experiments.analyze`（9 個表與 3 張圖全部更新），`results/RUN_PLAN.md` 也更新了。
+
+16. **8 題的結果：g2 人工 SOP 8／8 題滿分，這是目前最強的發現**
+
+    | 組別 | n | 可執行性 (1–4) | 驗收通過率 | status=ok |
+    | --- | --- | --- | --- | --- |
+    | g1 無 SOP | 8 | 3.50 ± 0.76 | 0.875 ± 0.301 | 8/8 |
+    | g2 人工 SOP | 8 | **4.00 ± 0.00** | **1.000 ± 0.000** | 8/8 |
+    | g3 AI SOP | 7 | 3.43 ± 0.79 | 0.829 ± 0.369 | 7/7 |
+
+    - **平衡比較（三組都完成的 7 題，報告請引用 `results/table_rq1.md` 的第二張表）**：g1 3.57／0.867、g2 4.00／1.000、g3 3.43／0.829。各組 n 不同會造成假差異，一定要用平衡的那張。
+    - Wilcoxon（以題目為單位，n=7）：g2 vs g3 在通過率與可執行性都是 W=0、**p=0.2500，不顯著**。
+    - **RQ1 的結論**：「AI SOP 不比人工 SOP 差」在統計上成立（無顯著差異），但方向是 g2 較好，而且 **g2 一題都沒掉、g3 掉了兩題**。比較誠實的寫法是「AI SOP 的平均不輸人工 SOP，但穩定性較差」。
+    - g3 掉下來的兩題：Data Correlation Analyzer **0.00**（pytest 在收集階段就失敗，介面規格要求的名稱沒在 `main.py` 提供）、Block Swap Challenge 0.87。g1 掉下來的三題：Puzzle Path Finder 0.13、Block Slide Escape 0.93、Calculation Assistant 0.93。「有 SOP 比沒 SOP 好」成立得比「AI SOP 比人工 SOP 好」穩固得多。
+
+17. **評審偏誤的新證據（第 35 點的補充，報告的限制章節要寫）**
+    - **乾淨案例**：Block Swap Challenge 的 g2 真實 15/15，`sop_avg` 只拿 **3.75**；g3 只有 13/15，卻拿 **4.75**。方向和 Notebook Linker 那一案一致（兩組都 1.00，g2 拿 3.75、g3 拿 5.00）。
+    - GPT-OSS（n=22）：ρ(分數, 通過率) = **−0.313**（p=0.2556）、ρ(分數, 可執行性) = **−0.314**，**兩個都是負的**。長度偏誤 ρ(字數) = +0.417、ρ(步驟數) = −0.801；給 4–5 分佔 **80%**；g3−g2 偏好 **+0.688**。
+    - Phi-4-mini 23 筆全 5 分（第 35 點），因此它在 `results/table_judges.md` 的預測力與長度偏誤顯示 `—`（常數輸入，Spearman 無定義）。**這是正確顯示，不是程式錯誤。**
+    - 兩個評審的 Krippendorff ordinal α：完整性 −0.16、合理性 −0.65、可執行性 0.00、精簡度 −0.43。第三個評審（Muse Ember）進來後才值得重新解讀。
+    - **RQ2 的結論建議**：`results/table_rq2.md` 的 6 個相關係數**全部是負的、全部不顯著**（ρ 從 −0.13 到 −0.35，p 從 0.20 到 0.64）。所以 RQ2 不能寫成「SOP 品質與程式品質正相關」，要寫成「**在免費小模型當評審的條件下，LLM 給的 SOP 分數對程式品質沒有預測力**」，並把評審偏誤本身當成發現。
+
+18. **`table_review.md` 量化了 A 第 30 點的發現，B 接受對第 10 點的更正**
+    - 7 題 g3 裡只有 **1 題**（Notebook Linker）的 `sop.json` 與 `sop_draft.json` 不同，其餘 6 題位元組相同。
+    - 四個面向的「審核前 vs 審核後」分數差**全部正好 0.000**（完整性、合理性、可執行性、精簡度、總平均都是）。
+    - **B 接受 A 第 30 點的更正**：不是「審核意見都沒被採納」，而是「多數題目審核者直接通過，唯一不通過的意見與 SOP 硬性規定衝突」。B 第 10 點的寫法請以第 30 點為準。報告照第 31 點當研究發現寫，引用 `results/table_review.md`。
+
+19. **Block Slide Escape g3 還是沒跑成（Cloudflare 額度，唯一的缺口）**
+    - 2026-12-12 08:17 照第 31 點的指令跑，Cloudflare 連兩次回 `429`，`run_all` 判定每日額度用盡、刪掉半成品、乾淨停止 —— 第 14 點的修正按設計運作，沒有留下 `status="failed"` 的垃圾資料。
+    - **推測原因**：A 第 34 點說「先用還有額度的 key 開始跑 seed 1」，而 Cloudflare 額度是按**帳號**計的，A 跑 seed 1 和 B 跑這題共用同一份。
+    - **所以這不是程式問題，是要排時間**。請 A 在上面的待辦回覆，或直接幫跑掉。跑完之後要重跑 `eval.collect` → `eval.sop_judge`（GPT-OSS 補 2 筆）→ `analyze`，`table_rq1.md` 的平衡比較就會變成 8 題。
+
 29. **回覆 B 的通知（2026-12-11 晚上）**：
     - **已修**：`.env.example` 不再設 `MAX_OUTPUT_TOKENS_GROQ`（B 的自己 `.env` 若有設 900 請刪掉）；`common/llm.py` 把 Cloudflare 沒有細節的 `429`（排除每分鐘限流與暫時性容量不足）視為每日額度用盡，`run_task` 單獨使用時也會丟 `QuotaExhausted`、刪半成品。
     - **更正：Groq 跑不了大型題，主模型以 Cloudflare 為準（同意 B 第 1 點的結論）**。新設定（單次輸出 8000）解決了「輸出要接續」的問題（實測單次輸出 5,148 token 成功），但大型題的修正步驟要送回需求＋程式＋測試＋錯誤訊息，**單次輸入約 7,500 token，超過 Groq 每分鐘輸入上限 7,000，會被直接拒絕**（12-11 晚上 Block Swap Challenge g1 實測，已清除不列入）。小型題雖然可能跑得動，但為了條件一致，剩下的題目都用 Cloudflare。

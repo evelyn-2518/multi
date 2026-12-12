@@ -25,11 +25,14 @@
 | `srdd_data_data_correlation_analyzer` | 3/3（g1_nosop, g2_human, g3_ai） | A | cloudflare |
 | `srdd_finance_expense_categorizer` | 3/3（g1_nosop, g2_human, g3_ai） | A | cloudflare |
 | `srdd_notebook_notebook_linker` | 3/3（g1_nosop, g2_human, g3_ai） | A, B | cloudflare |
+| `srdd_office_office_event_rsvp_tracker` | 3/3（g1_nosop, g2_human, g3_ai） | A | cloudflare |
 | `srdd_puzzle_game_block_slide_escape` | 2/3（g1_nosop, g2_human） | B | cloudflare |
+| `srdd_puzzle_game_block_swap_challenge` | 3/3（g1_nosop, g2_human, g3_ai） | A | cloudflare |
 | `srdd_puzzle_game_puzzle_path_finder` | 3/3（g1_nosop, g2_human, g3_ai） | A | cloudflare |
 | `srdd_tools_utilities_calculation_assistant` | 3/3（g1_nosop, g2_human, g3_ai） | A | cloudflare |
 
-尚未開始：`srdd_puzzle_game_block_swap_challenge`（大）、`srdd_office_office_event_rsvp_tracker`（大）。
+**24 個組合完成 23 個，只剩 `srdd_puzzle_game_block_slide_escape` 的 g3_ai（B 負責）。**
+Block Swap Challenge 先前在 A 電腦用 Groq 舊設定跑的 g1、g2 條件不一致，沒有採用、整題已用 Cloudflare 重跑（§5 第 29、32 點）。
 
 ## 各模型的呼叫次數與用量
 
@@ -60,7 +63,9 @@
 | --- | --- | --- |
 | 2026-12-10 | A | Expense Categorizer、Calculation Assistant、Data Correlation Analyzer 三題共 9 個 run（165,912 tokens 後額度用盡） |
 | 2026-12-11 | A | Puzzle Path Finder 三組、Notebook Linker g1（167,730 tokens 後額度用盡） |
-| 2026-12-11 | B | Notebook Linker g2、g3；Block Slide Escape g1、g2、g3 |
+| 2026-12-11 | B | Notebook Linker g2、g3；Block Slide Escape g1、g2 |
+| 2026-12-12 | A | Block Swap Challenge 三組、Office Event RSVP Tracker 三組（§5 第 32 點）；Phi-4-mini 評完 23 份 SOP；開始跑 seed 1 的 4 題 |
+| 2026-12-12 | B | 彙整 A 的 6 個新 run（`eval.collect`，數字與 A 的隱藏驗收完全一致）；GPT-OSS 補評 6 份 SOP；重跑 `analyze`。Block Slide g3 於 08:17 嘗試，Cloudflare 仍回 429（A 的 seed 1 正在用同一份額度），半成品已自動刪除，待額度重置再跑 |
 
 ## 中斷與續跑規則（§24、§27）
 
