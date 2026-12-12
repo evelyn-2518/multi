@@ -1,0 +1,13 @@
+{
+  "scale": "中",
+  "needs_ui": false,
+  "needs_storage": true,
+  "needs_database": false,
+  "risks": [
+    "地圖驗證與座標邊界條件錯誤",
+    "模擬規則（起點箭頭、迴圈判定、steps 計算）與規格不符",
+    "min_arrows 搜尋效率或最佳解錯誤",
+    "progress.json 讀寫與最佳紀錄比較邏輯錯誤"
+  ],
+  "decisions": "不需要 GUI，故省略 UI 設計師；資料量小，用 JSON 檔即可，不需要資料庫設計師。新增「演算法設計師」角色，專門定義 min_arrows 的搜尋演算法與 progress 最佳紀錄比較規則，以降低演算法與邊界條件錯誤的風險。"
+}

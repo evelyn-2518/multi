@@ -1,0 +1,47 @@
+{
+  "project": "Data Correlation Analyzer",
+  "steps": [
+    {
+      "id": 1,
+      "role": "需求分析師",
+      "instruction": "逐條列出介面規格中的函式簽名、回傳值、例外與 CLI 行為，並整理 load_csv、pearson、correlation_matrix、strongest_pairs、interpret 的邊界條件（零變異數、長度不符、非數值欄位、r=0）。",
+      "input": [
+        "requirement"
+      ],
+      "output": [
+        "requirements_analysis.md"
+      ],
+      "acceptance": "每個函式都有明確的輸入、輸出、例外條件；CLI 的標準輸出與標準錯誤行為已寫明。",
+      "next": null
+    },
+    {
+      "id": 2,
+      "role": "工程師",
+      "instruction": "以 Python 標準函式庫（csv、math、sys）實作 main.py：提供 load_csv、pearson、correlation_matrix、strongest_pairs、interpret；`python main.py <csv 檔>` 印出相關矩陣，檔案不存在或無數值欄位時在 stderr 印出錯誤並以非 0 代碼結束。",
+      "input": [
+        "requirement",
+        "requirements_analysis.md"
+      ],
+      "output": [
+        "main.py"
+      ],
+      "acceptance": "函式名稱、簽名、回傳值與例外完全符合介面規格；import main 不會執行 CLI；只用標準函式庫；對角線為 1.0 且矩陣對稱。",
+      "next": null
+    },
+    {
+      "id": 3,
+      "role": "測試員",
+      "instruction": "用 pytest 撰寫 test_main.py：在 tmp_path 建立 CSV 測試 load_csv（含非數值欄位、空檔案、無數值欄位）；測試 pearson 的邊界（長度不同、少於 2 筆、零變異數）；測試 correlation_matrix 的對稱性、對角線與 KeyError；測試 strongest_pairs 的排序與去重；測試 interpret 的區間與 r=0；測試 CLI 的結束代碼與輸出。",
+      "input": [
+        "requirement",
+        "requirements_analysis.md",
+        "main.py"
+      ],
+      "output": [
+        "test_main.py"
+      ],
+      "acceptance": "每個函式都有正常與邊界測試；CLI 測試使用 subprocess；全部測試通過。",
+      "next": "on_test_fail: 2"
+    }
+  ]
+}

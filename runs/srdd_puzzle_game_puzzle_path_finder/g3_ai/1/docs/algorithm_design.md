@@ -1,0 +1,141 @@
+# Algorithm Design: min_arrows
+
+## 1. State Space Definition
+- **State**: `(pos, dir, used_set)`
+  - `pos`: `(row, col)` tuple.
+  - `dir`: Current direction (`'^'`, `'v'`, `'<`', `'>'`).
+  - `used_set`: `frozenset` of `(row, col)` where arrows are placed.
+- **Initial State**: `(start_pos, initial_dir, frozenset())`
+  - `initial_dir`: `'^'` if start has arrow (in this context, we start with no arrows, so default `>` unless we place one at start in the first step).
+  - *Correction*: Since we search for the *minimum* arrows, we start with an empty board. The character starts at `S` with direction `>`.
+  - Actually, a more efficient state for BFS is `(pos, dir, arrow_config)`. However, `arrow_config` is large.
+  - **Refined State**: `(pos, dir, placed_arrows)` where `placed_arrows` is a tuple of sorted `(pos, dir)` pairs.
+  - To reduce state explosion, note that an arrow only matters if it is on the path.
+  - **Alternative Approach (A* or Dijkstra-like)**:
+    - State: `(pos, dir, arrow_count)` is insufficient because we need to know *which* arrows are placed to prevent cycles or know the path.
+    - However, the problem asks for the *minimum number* of arrows.
+    - Let's use BFS on `(pos, dir, arrow_set)`.
+    - `arrow_set` is a `frozenset` of `(cell, direction)` tuples.
+    - Since the grid is small (implied by "puzzle"), and we stop when we reach `G`, the number of states is manageable.
+    - **Pruning**: If we reach the same `(pos, dir)` with a superset of arrows, we can prune the superset? No, because the specific arrows matter for the path history?
+    - Actually, the "loop" condition is `(pos, dir)` repetition.
+    - Let's define the state as `(pos, dir, arrow_config)`.
+    - To make it feasible, we assume the grid is small enough that the number of distinct `(pos, dir, arrow_config)` states is limited.
+    - **Optimization**: We can use a visited set: `visited[pos][dir] = min_arrows_used`. If we arrive at `(pos, dir)` with `arrows_used >= visited[pos][dir]`, we skip. This works because having fewer arrows is always better or equal for future possibilities? Not strictly, because the *positions* of arrows matter.
+    - **Correct Approach**: BFS over `(pos, dir, arrow_config)`.
+    - `arrow_config` is a `frozenset` of `(r, c, d)` tuples.
+    - **Transitions**:
+      1. From current state `(pos, dir, config)`:
+         - Next pos `npos` = `pos + delta[dir]`.
+         - If `npos` is wall/out of bounds: fail (dead end).
+         - If `npos` is `G`: success. Return `len(config)`.
+         - If `npos` is in `config` (has arrow): New dir = `config[npos]`.
+         - Else: New dir = `dir`.
+         - Check loop: If `(npos, new_dir)` was visited in the *current path*?
+           - The problem states: "若以相同方向第二次經過同一格（陷入迴圈）也算失敗".
+           - This implies we need to track the path history or detect cycles.
+           - Since we are doing BFS, a cycle in the state space `(pos, dir, config)` will be detected by the `visited` set.
+           - However, the "loop" failure is specific to the *trajectory*.
+           - If we use `visited[(pos, dir, config)]`, we prevent infinite loops in the search space.
+           - But does it prevent the "game failure" due to loop?
+           - If the game enters a loop, it never reaches `G`. So BFS will just not find a path for that branch.
+           - So, we just need to ensure we don't revisit the same `(pos, dir, config)` to avoid infinite search.
+      2. **Actions**:
+         - **Move**: Just follow the rules. No choice in movement.
+         - **Place Arrow**: We can choose to place an arrow at the *current* position?
+           - The problem says: "find the optimal path... place arrows".
+           - Usually, in such puzzles, you place arrows *before* running, or the search involves placing arrows at cells you visit.
+           - The `min_arrows` function: "from no arrows... at least how many arrows".
+           - This implies we are searching for a set of arrows that *makes* the path work.
+           - So, the decision points are: at each cell we visit, do we place an arrow or not?
+           - If we place an arrow, it changes the direction for *future* visits to that cell.
+           - So, the state must include the set of placed arrows.
+           - **Transition**:
+             - At cell `pos`, with current `dir` and `config`:
+               - Option 1: Do not place an arrow at `pos` (if not already there). Move to `npos` with `dir` (or `config[npos]` if exists).
+               - Option 2: Place an arrow at `pos` (if `pos` is `.` or `S` and not in `config`).
+                 - New `config' = config | {(pos, d)}` for `d` in `['^', 'v', '<', '>']`.
+                 - But wait, if we place an arrow at `pos`, it affects the direction *when we enter* `pos`.
+                 - We are *at* `pos`. The direction is already determined by the previous step.
+                 - Placing an arrow at `pos` only affects *future* entries to `pos`.
+                 - So, placing an arrow at `pos` does not change the *current* move.
+                 - Therefore, the decision to place an arrow at `pos` can be made *after* moving, or *before* moving?
+                 - Actually, if we are at `pos`, the direction is fixed. We move to `npos`.
+                 - If we want to place an arrow at `pos`, it doesn't help the *current* move.
+                 - It only helps if we come back to `pos`.
+                 - So, the search should be:
+                   - State: `(pos, dir, config)`.
+                   - Next State: `(npos, new_dir, config')`.
+                   - `config'` is either `config` or `config | {(pos, d)}`?
+                   - No, we can only place an arrow at a cell when we are *there*?
+                   - The problem doesn't specify *when* we place arrows. It just says "place arrows".
+                   - Standard interpretation: We choose a set of arrows to place on the grid. The character then runs.
+                   - So, the search is over the *set of arrows*.
+                   - But the set of arrows is huge.
+                   - **Key Insight**: We only need to place arrows at cells that are on the path.
+                   - And we only need to place them if they change the direction.
+                   - So, at each cell `pos` on the path, we can choose the direction of the arrow at `pos` (or none).
+                   - This is a state-space search where the state is `(pos, dir, arrow_config)`.
+                   - To keep it efficient, we note that we only add arrows to `config` when we are at a cell.
+                   - **Algorithm**:
+                     - BFS queue: `(pos, dir, config)`.
+                     - `config` is a `frozenset` of `(cell, dir)` tuples.
+                     - Start: `(S, '>', frozenset())`.
+                     - For each state:
+                       - Calculate `npos`, `new_dir` based on `config`.
+                       - If `npos` is `G`: return `len(config)`.
+                       - If `npos` is invalid: continue.
+                       - If `(npos, new_dir, config)` is in `visited`: continue.
+                       - **New States**:
+                         1. **No new arrow**: Next state is `(npos, new_dir, config)`.
+                         2. **Add arrow at `pos`?**
+                            - We are at `pos`. We can decide to place an arrow at `pos` for *future* use.
+                            - But we are leaving `pos`.
+                            - So, we generate next states by adding an arrow at `pos`?
+                            - No, adding an arrow at `pos` doesn't change the move to `npos`.
+                            - It only changes the state for when we return to `pos`.
+                            - So, we can generate a new state `(npos, new_dir, config | {(pos, d)})` for each `d`.
+                            - But this increases the branching factor by 4.
+                            - Also, we can place an arrow at `npos`?
+                            - No, we are not at `npos` yet.
+                            - So, the decision is: "When I am at `pos`, do I place an arrow here?"
+                            - Yes.
+                            - So, from `(pos, dir, config)`, we generate:
+                              - `(npos, new_dir, config)`
+                              - `(npos, new_dir, config | {(pos, '^')})`
+                              - `(npos, new_dir, config | {(pos, 'v')})`
+                              - `(npos, new_dir, config | {(pos, '<')})`
+                              - `(npos, new_dir, config | {(pos, '>')})`
+                            - But wait, if `pos` already has an arrow in `config`, we can't change it?
+                            - The problem says "place arrow... replace if exists".
+                            - But in the search, we are building the config.
+                            - If `pos` is in `config`, we can't add a *different* arrow without removing the old one?
+                            - Actually, `config` is a set of `(cell, dir)`.
+                            - If we add `(pos, d2)` when `(pos, d1)` is in `config`, we should replace it.
+                            - So, `new_config = config - {(pos, _)} | {(pos, d)}`.
+                            - But this is complex.
+                            - **Simplification**: Since we want the *minimum* arrows, we can assume we only place an arrow if it helps.
+                            - Also, we don't need to place an arrow at `pos` if we never come back to `pos`.
+                            - **Heuristic**: Only place an arrow at `pos` if `pos` is `S` or `.`.
+                            - **Visited**: `visited[(pos, dir, config)]`.
+                            - To reduce state, we can note that `config` is only relevant for cells we might revisit.
+                            - Given the small grid size, this BFS is feasible.
+
+## 2. Progress Comparison
+- **Record Structure**: `{"arrows": int, "seconds": float}`
+- **Comparison Rule**:
+  - `record1` is better than `record2` if:
+    - `record1["arrows"] < record2["arrows"]`
+    - OR (`record1["arrows"] == record2["arrows"]` AND `record1["seconds"] < record2["seconds"]`)
+- **Data Structure for `load_progress`**:
+  - `dict[int, dict]`: `{level_index: {"arrows": int, "seconds": float}}`
+  - If file doesn't exist, return `{}`.
+  - If file exists, load JSON. JSON keys are strings, so convert level keys to `int`.
+
+## 3. Implementation Notes
+- Use `collections.deque` for BFS.
+- Use `json` for file I/O.
+- Use `tuple` for immutable state components.
+- `frozenset` for `config` to make it hashable.
+- Directions: `{'^': (-1, 0), 'v': (1, 0), '<': (0, -1), '>': (0, 1)}`.
+- Rotation: `{'^': '>', '>': 'v', 'v': '<', '<': '^'}`.

@@ -1,0 +1,14 @@
+{
+  "task_id": "srdd_puzzle_game_puzzle_path_finder",
+  "group": "g2_human",
+  "seed": 1,
+  "model": "cloudflare/@cf/qwen/qwen3.8-27b",
+  "status": "ok",
+  "iterations": 1,
+  "self_tests_passed": 6,
+  "self_tests_total": 6,
+  "total_tokens": 39428,
+  "total_cost": 0.069126,
+  "total_time": 397.359,
+  "error": null
+}

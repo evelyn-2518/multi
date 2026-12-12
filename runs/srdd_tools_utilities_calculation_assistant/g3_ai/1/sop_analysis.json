@@ -1,0 +1,14 @@
+{
+  "scale": "小",
+  "needs_ui": false,
+  "needs_storage": false,
+  "needs_database": false,
+  "risks": [
+    "op 字串拼寫錯誤",
+    "二元運算缺少 b",
+    "sqrt 負數",
+    "div 除零",
+    "CLI 參數解析錯誤"
+  ],
+  "decisions": "專案小且無 UI、無資料儲存，省略 UI 設計師與資料庫設計師；核心邏輯與 CLI 皆在 main.py，因此由單一工程師步驟產出，測試步驟直接指向該步驟。"
+}

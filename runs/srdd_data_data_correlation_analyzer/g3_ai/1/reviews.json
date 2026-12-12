@@ -1,0 +1,17 @@
+[
+  {
+    "round": 1,
+    "reviewer_model": "gemini-3.5-flash-lite",
+    "approve": true,
+    "issues": []
+  },
+  {
+    "round": 1,
+    "reviewer_model": "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free",
+    "approve": false,
+    "issues": [
+      "工程師步驟的 acceptance 未明確要求 CLI 輸出格式必須包含欄名（每列包含欄名），僅寫「印出相關矩陣」，可能導致實作輸出不符介面規格。",
+      "測試員步驟的 instruction 與 acceptance 僅要求「測試 CLI 的結束代碼與輸出」與「全部測試通過」，未具體規定要驗證 CLI 輸出的矩陣格式（含欄名標題與列標籤），測試可能通過但實際產出不符需求。"
+    ]
+  }
+]
