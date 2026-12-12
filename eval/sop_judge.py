@@ -214,6 +214,29 @@ def _parse_scores(text: str) -> dict[str, dict[str, Any]] | None:
     return out
 
 
+def _drop_cached_response(model: str, messages: list[dict]) -> bool:
+    """把這次呼叫的快取檔刪掉，讓下一次重試真的打 API。
+
+    `common.llm.call()` 會把回應寫進 `.cache/`，**包含空的或無法解析的回應**。
+    因為重試用的參數完全相同，快取鍵也相同，所以第 2、3 次重試只是重讀同一份壞快取，
+    `MAX_RETRIES` 等於沒有作用（2026-12-12 實測：Muse Ember 對一份 SOP 回傳空字串，
+    retries=3 卻三次都是快取命中；手動刪掉那一筆快取後重跑就正常評出 3.00 分）。
+
+    真正的修正在 `common/llm.py`（空回應不該寫入快取），那是 A 的檔案，見 README 第 21 點。
+    這裡只在 B 的範圍內讓重試恢復作用；拿不到快取路徑時就靜靜跳過，退回原本的行為。
+    """
+    try:
+        from common.llm import CACHE_DIR, _cache_key
+        key = _cache_key(model, messages, 0.0, 0, True)
+        path = Path(CACHE_DIR) / f"{key}.json"
+        if path.exists():
+            path.unlink()
+            return True
+    except Exception:
+        pass
+    return False
+
+
 def judge_one(target: dict[str, Any], judge_model: str, log_path: Path | None) -> dict[str, Any]:
     """一份 SOP × 一個評審；回傳要寫進 sop_scores.jsonl 的一行。"""
     messages = [
@@ -238,6 +261,8 @@ def judge_one(target: dict[str, Any], judge_model: str, log_path: Path | None) -
             break
         last_err = f"輸出無法解析為四面向 JSON：{(text or '')[:200]}"
         retries = attempt + 1
+        # 壞回應已經被寫進快取，不刪掉的話下一次重試只是重讀它（見 _drop_cached_response）
+        _drop_cached_response(judge_model, messages)
 
     row: dict[str, Any] = {
         "key": target["key"], "task_id": target["task_id"], "group": target["group"],

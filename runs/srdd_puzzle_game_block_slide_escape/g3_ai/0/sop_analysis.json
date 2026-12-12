@@ -1,0 +1,13 @@
+{
+  "scale": "中",
+  "needs_ui": false,
+  "needs_storage": true,
+  "needs_database": false,
+  "risks": [
+    "方塊滑動規則與邊界條件處理錯誤",
+    "關卡設計無法解出",
+    "進度存檔讀寫與例外處理不符",
+    "輸入驗證不完整"
+  ],
+  "decisions": "需求明確不需 GUI，故省略 UI 設計師與網頁伺服器；加入「關卡設計師」確保 LEVELS 每關都能解出；加入「測試員」針對滑動規則與例外做單元測試。"
+}
