@@ -1,0 +1,14 @@
+[
+  {
+    "round": 1,
+    "reviewer_model": "gemini-3.5-flash-lite",
+    "approve": true,
+    "issues": []
+  },
+  {
+    "round": 1,
+    "reviewer_model": "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free",
+    "approve": true,
+    "issues": []
+  }
+]

@@ -1,0 +1,14 @@
+{
+  "scale": "中",
+  "needs_ui": false,
+  "needs_storage": false,
+  "needs_database": false,
+  "risks": [
+    "連鎖消除與掉落順序錯誤",
+    "分數計算 k 波數錯誤",
+    "swap 的邊界與 ValueError 條件不完整",
+    "不可修改傳入 board 與回傳值被外部修改",
+    "status 判斷順序錯誤"
+  ],
+  "decisions": "不需要 UI 與資料儲存，所以省略 UI 設計師與資料儲存相關角色；加入規則設計師，把消除、掉落、連鎖、計分與狀態機寫成無歧義的規格，避免工程師與測試員對同一規則有不同解讀。"
+}

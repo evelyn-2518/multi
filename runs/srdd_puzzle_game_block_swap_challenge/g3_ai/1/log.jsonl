@@ -1,0 +1,11 @@
+{"ts": "2026-12-12T00:05:41+00:00", "step": "sop_generate", "role": "SOP生成代理", "model": "cloudflare/@cf/qwen/qwen3.8-27b", "tokens_in": 2278, "tokens_out": 788, "cost_usd": 0.0049744, "latency_s": 0.0}
+{"ts": "2026-12-12T00:05:41+00:00", "step": "sop_review", "role": "SOP審核者", "model": "gemini-3.5-flash-lite", "tokens_in": 1891, "tokens_out": 16, "cost_usd": 0.0006073, "latency_s": 0.0}
+{"ts": "2026-12-12T00:05:41+00:00", "step": "sop_review", "role": "SOP審核者", "model": "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free", "tokens_in": 2240, "tokens_out": 1765, "cost_usd": 0.00409, "latency_s": 0.0}
+{"ts": "2026-12-12T00:05:41+00:00", "step": "step1", "role": "需求分析師", "model": "cloudflare/@cf/qwen/qwen3.8-27b", "tokens_in": 1123, "tokens_out": 1083, "cost_usd": 0.0052304, "latency_s": 0.0}
+{"ts": "2026-12-12T00:05:41+00:00", "step": "step2", "role": "規則設計師", "model": "cloudflare/@cf/qwen/qwen3.8-27b", "tokens_in": 2188, "tokens_out": 1172, "cost_usd": 0.0064384, "latency_s": 0.0}
+{"ts": "2026-12-12T00:05:41+00:00", "step": "step3", "role": "工程師", "model": "cloudflare/@cf/qwen/qwen3.8-27b", "tokens_in": 3343, "tokens_out": 1651, "cost_usd": 0.0092784, "latency_s": 0.0}
+{"ts": "2026-12-12T00:07:21+00:00", "step": "step4", "role": "測試員", "model": "cloudflare/@cf/qwen/qwen3.8-27b", "tokens_in": 5022, "tokens_out": 4690, "cost_usd": 0.0227776, "latency_s": 100.406}
+{"ts": "2026-12-12T00:08:30+00:00", "step": "step4_testfix", "role": "測試員", "model": "cloudflare/@cf/qwen/qwen3.8-27b", "tokens_in": 8229, "tokens_out": 2430, "cost_usd": 0.0163032, "latency_s": 68.008}
+{"ts": "2026-12-12T00:09:00+00:00", "step": "step3_fix", "role": "工程師", "model": "cloudflare/@cf/qwen/qwen3.8-27b", "tokens_in": 5421, "tokens_out": 1244, "cost_usd": 0.0093128, "latency_s": 28.432}
+{"ts": "2026-12-12T00:09:52+00:00", "step": "step4_testfix", "role": "測試員", "model": "cloudflare/@cf/qwen/qwen3.8-27b", "tokens_in": 5389, "tokens_out": 1378, "cost_usd": 0.0098232, "latency_s": 51.629}
+{"ts": "2026-12-12T00:10:22+00:00", "step": "step3_fix", "role": "工程師", "model": "cloudflare/@cf/qwen/qwen3.8-27b", "tokens_in": 5077, "tokens_out": 1246, "cost_usd": 0.0090456, "latency_s": 28.225}
