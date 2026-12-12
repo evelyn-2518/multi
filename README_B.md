@@ -319,14 +319,17 @@ def run_task(task_dir: str, group: str, out_dir: str, model: str, seed: int) -> 
 ---
 
 ## 4. 完成定義
-- [ ] `tasks/TASKS.md` 列出 8 題 SRDD 題目與挑選方式
-- [ ] `python -m eval.check_tasks`：所有題目參考解答全綠
-- [ ] `baseline/human_sop.json` 通過 `validate_sop`
-- [ ] `pytest tests_b -q` 全過
-- [ ] `python -m experiments.run_all --dry-run` 列出正確組合
-- [ ] `results/results.csv`、所有 `table_*.md`、`fig_*.png` 產出（含 `table_judges.md`、`fig_judges.png`）
-- [ ] g1 執行從未讀取 `acceptance/` 或 `_reference/`
-- [ ] 全程只用 2.7 的免費端點；`results/RUN_PLAN.md` 記錄實際跑了幾天、各模型用了多少次呼叫
+- [x] `tasks/TASKS.md` 列出 8 題 SRDD 題目與挑選方式
+- [x] `python -m eval.check_tasks`：所有題目參考解答全綠
+- [x] `baseline/human_sop.json` 通過 `validate_sop`
+- [x] `pytest tests_b -q` 全過
+- [x] `python -m experiments.run_all --dry-run` 列出正確組合
+- [x] `results/results.csv`、所有 `table_*.md`、`fig_*.png` 產出（含 `table_judges.md`、`fig_judges.png`）
+- [x] g1 執行從未讀取 `acceptance/` 或 `_reference/`
+- [x] 全程只用 2.7 的免費端點；`results/RUN_PLAN.md` 記錄實際跑了幾天、各模型用了多少次呼叫
+
+> 2026-12-12 由 B 逐項實測打勾，每一項的證據與實際輸出見第 6 節第 20 點。
+> 唯一還沒齊的不是這裡的項目，而是最後一個 run（Block Slide Escape g3），見第 6 節第 19 點。
 
 ---
 
