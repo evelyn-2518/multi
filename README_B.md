@@ -329,7 +329,8 @@ def run_task(task_dir: str, group: str, out_dir: str, model: str, seed: int) -> 
 - [x] 全程只用 2.7 的免費端點；`results/RUN_PLAN.md` 記錄實際跑了幾天、各模型用了多少次呼叫
 
 > 2026-12-12 由 B 逐項實測打勾，每一項的證據與實際輸出見第 6 節第 20 點。
-> 唯一還沒齊的不是這裡的項目，而是最後一個 run（Block Slide Escape g3），見第 6 節第 19 點。
+> ~~唯一還沒齊的是最後一個 run（Block Slide Escape g3）~~ → **已於 2026-12-12 晚上跑完
+> （隱藏驗收 15/15），24／24 齊全；之後再加上 4 題的 seed 1，目前共 36 個 run。**
 
 ---
 
