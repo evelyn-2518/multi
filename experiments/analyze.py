@@ -266,6 +266,39 @@ def table_rq1(rows: list[dict]) -> None:
                 f"| {ms([num(r, 'total_time') for r in v], 0)} |")
         lines.append("")
 
+    # 以題目為單位的平均：每題先平均 seed，再平均題目。
+    # 為什麼需要這張：不是每一題都有相同數量的 seed。補了 seed 1 的題目在「run 平均」裡
+    # 佔的權重比它的題目數高（4/8 題卻佔 8/12 的 run），而補 seed 的題目剛好是 seed 0
+    # 失分的那些，於是 run 平均會被這幾題的權重拉動。本表每題一票，與下面的 Wilcoxon
+    # 用同一套加權，所以不受「哪幾題有第二個 seed」影響。
+    seed_counts = {len({r["seed"] for r in rows if r["task_id"] == t})
+                   for t in {r["task_id"] for r in rows}}
+    unbalanced = len(seed_counts) > 1
+    lines += ["## 以題目為單位的平均（每題先平均 seed，再平均題目）"
+              + ("（**組別平均請引用這一張**）" if unbalanced else ""), ""]
+    if unbalanced:
+        lines += ["各題的 seed 數不同，所以「run 平均」會給補了 seed 的題目較高權重"
+                  "（這些題目佔 "
+                  f"{len([t for t in sorted({r['task_id'] for r in rows}) if len({r['seed'] for r in rows if r['task_id'] == t}) > 1])}"
+                  f"/{len({r['task_id'] for r in rows})} 題，卻佔 "
+                  f"{sum(1 for r in rows if len({x['seed'] for x in rows if x['task_id'] == r['task_id']}) > 1) // len(GROUPS)}"
+                  f"/{len(rows) // len(GROUPS)} 個 run），而補 seed 的題目正好是 seed 0 失分的那些。",
+                  "本表每題一票，與下面的 Wilcoxon 檢定用同一套加權，不受 seed 數不均影響。", ""]
+    lines += ["| 組別 | 題數 | 可執行性 (1–4) | 驗收通過率 |", "| --- | --- | --- | --- |"]
+    for g in GROUPS:
+        ex, pr = by_task(rows, g, "executability"), by_task(rows, g, "pass_rate")
+        if not pr:
+            continue
+        lines.append(f"| {GROUP_ZH[g]} | {len(pr)} | {ms(list(ex.values()))} "
+                     f"| {ms(list(pr.values()), 3)} |")
+    lines.append("")
+    if unbalanced:
+        runmean = {g: mean([num(r, "pass_rate") for r in rows if r["group"] == g]) for g in GROUPS}
+        taskmean = {g: mean(list(by_task(rows, g, "pass_rate").values())) for g in GROUPS}
+        diffs = [f"{GROUP_ZH[g]} {taskmean[g] - runmean[g]:+.3f}" for g in GROUPS
+                 if runmean[g] is not None and taskmean[g] is not None]
+        lines += ["與 run 平均的差距（題目加權 − run 加權，通過率）：" + "、".join(diffs) + "。", ""]
+
     # 每題明細：同一題多個 seed 先平均，和下面的 Wilcoxon 檢定用同一組數字。
     # （舊版只取 m[0]，有 seed 1 之後會默默只顯示 seed 0，和檢定不一致。）
     types = {r["task_id"]: r.get("type", "") for r in rows}
