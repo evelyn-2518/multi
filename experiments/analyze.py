@@ -696,7 +696,11 @@ def table_judges(rows: list[dict], scores: list[dict]) -> None:
         bias = None if (g2 is None or g3 is None) else g3 - g2
 
         rows_out.append({
-            "judge": j, "n": len(mine),
+            # n 分兩個：`n_all` 是這個評審評過的全部筆數（含 g3 初版，用於可用率與重試），
+            # `n` 是算預測力時真正用到的筆數（只有最終版、parse_ok）。
+            # 原本兩者都用 len(mine)，導致預測力表的 n 標成 48／49，
+            # 和 ρ、p 對不起來（A 第 43 點更正 4）。
+            "judge": j, "n": pred[j]["n"], "n_all": len(mine),
             "parse_ok": (sum(1 for s in mine if s.get("parse_ok")) / len(mine)) if mine else None,
             "retries": mean([s.get("retries") for s in mine]),
             "rho_pass": pred[j]["rho_pass"], "p_pass": pred[j]["p_pass"],
@@ -706,17 +710,20 @@ def table_judges(rows: list[dict], scores: list[dict]) -> None:
         })
 
     lines += ["## 主要指標：預測力", "",
+              "n = 算相關時用到的 SOP 份數（只計最終版且成功解析者）；",
+              "評過的總筆數（含 g3 初版）見下一張表的「評過筆數」。", "",
               "| 評審模型 | n | ρ(分數, 通過率) | p | ρ(分數, 可執行性) |",
               "| --- | --- | --- | --- | --- |"]
     for r in rows_out:
         lines.append(f"| `{r['judge']}` | {r['n']} | {fmt(r['rho_pass'], 3)} | {fmt(r['p_pass'], 4)} "
                      f"| {fmt(r['rho_exec'], 3)} |")
     lines += ["", "## 其他指標", "",
-              "| 評審模型 | 與其他評審一致度 ρ | 長度偏誤 ρ(字數) | ρ(步驟數) | 分數標準差 | 給 4–5 分比例 | g3−g2 偏好 | 可用率 | 平均重試 |",
-              "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+              "| 評審模型 | 評過筆數 | 與其他評審一致度 ρ | 長度偏誤 ρ(字數) | ρ(步驟數) | 分數標準差 | 給 4–5 分比例 | g3−g2 偏好 | 可用率 | 平均重試 |",
+              "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
     for r in rows_out:
         lines.append(
-            f"| `{r['judge']}` | {fmt(r['rho_loo'], 3)} | {fmt(r['rho_chars'], 3)} | {fmt(r['rho_steps'], 3)} "
+            f"| `{r['judge']}` | {r['n_all']} "
+            f"| {fmt(r['rho_loo'], 3)} | {fmt(r['rho_chars'], 3)} | {fmt(r['rho_steps'], 3)} "
             f"| {fmt(r['sd'], 3)} | {('—' if r['hi'] is None else f'{r
 
 ["hi"] * 100:.0f}%')} "

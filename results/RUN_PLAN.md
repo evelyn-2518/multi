@@ -31,7 +31,7 @@
 | `srdd_puzzle_game_puzzle_path_finder` | 3/3（g1_nosop, g2_human, g3_ai） | A | cloudflare |
 | `srdd_tools_utilities_calculation_assistant` | 3/3（g1_nosop, g2_human, g3_ai） | A | cloudflare |
 
-**24 個組合全部完成（seed 0），另有 4 題補 seed 1（12 個 run，A 負責），合計 36 個 run，全部 `status=ok`。**
+**8 題 × 3 組 × 2 個 seed（0、1）全部完成，合計 48 個 run，全部 `status=ok`。**（2026-12-13 補完剩下 4 題的 seed 1，選擇偏誤因此消除。）
 seed 1 的 4 題是刻意挑 seed 0 有組別失分的題目（Data Correlation、Puzzle Path Finder、Block Swap、Calculation Assistant），
 因此 **seed 1 的平均較高有一部分來自回歸平均，不可以單獨拿 seed 1 和 seed 0 的平均比較**（§5 第 38 點）。
 Block Swap Challenge 先前在 A 電腦用 Groq 舊設定跑的 g1、g2 條件不一致，沒有採用、整題已用 Cloudflare 重跑（§5 第 29、32 點）。
