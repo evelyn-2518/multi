@@ -1,0 +1,63 @@
+{
+  "project": "Expense Categorizer",
+  "steps": [
+    {
+      "id": 1,
+      "role": "需求分析師",
+      "instruction": "整理使用者故事與功能清單（新增類別、新增關鍵字、記錄支出、獲取支出摘要、獲取支出摘要總額最高的類別），並逐條列出介面規格中的函式簽名、回傳值、CLI 參數、資料檔名稱稱。",
+      "input": [
+        "requirement"
+      ],
+      "output": [
+        "requirements_analysis.md"
+      ],
+      "acceptance": "每個功能都有對應的使用者故事；介面規格逐字列出且沒有遺漏。",
+      "next": null
+    },
+    {
+      "id": 2,
+      "role": "工程師",
+      "instruction": "實作 Categorizer 類別，遵循介面規格中的函式簽名與回傳值；實現 add_category、add_keyword、add_expense、expenses、summary、top_category。",
+      "input": [
+        "requirement",
+        "requirements_analysis.md"
+      ],
+      "output": [
+        "categorizer.py"
+      ],
+      "acceptance": "函式名稱、簽名與回傳值完全符合介面規格；import categorizer 不會造成副作用；只用標準函式庫。",
+      "next": null
+    },
+    {
+      "id": 3,
+      "role": "工程師",
+      "instruction": "實現 main.py，使用 Categorizer 類別，實現 add_expense、expenses、summary、top_category，並依 CLI 參數執行。",
+      "input": [
+        "requirement",
+        "requirements_analysis.md",
+        "categorizer.py"
+      ],
+      "output": [
+        "main.py"
+      ],
+      "acceptance": "函式名稱、簽名與回傳值完全符合介面規格；import main 不會造成副作用；只用標準函式庫；`python main.py --help` 會顯示ヘルプ。",
+      "next": null
+    },
+    {
+      "id": 4,
+      "role": "測試員",
+      "instruction": "用 pytest 撰寫 test_main.py：在 tmp_path 中測試 main.py，包括正常情況、邊界情況（新增重複的名稱或關鍵字、支出描述包含多個關鍵字）和例外情況（支出描述空、支出金額小於 0）。",
+      "input": [
+        "requirement",
+        "requirements_analysis.md",
+        "categorizer.py",
+        "main.py"
+      ],
+      "output": [
+        "test_main.py"
+      ],
+      "acceptance": "涵蓋介面規格中每個函式；測試不依賴網路；全部通過。",
+      "next": "on_test_fail: 3"
+    }
+  ]
+}

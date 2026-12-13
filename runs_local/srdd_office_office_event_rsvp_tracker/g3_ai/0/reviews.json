@@ -1,0 +1,25 @@
+[
+  {
+    "round": 1,
+    "reviewer_model": "gemini-3.5-flash-lite",
+    "approve": false,
+    "issues": [
+      "資料庫設計師與工程師步驟規劃使用 SQLite，但需求明確規定資料儲存於 events.json 檔案中，不需要也未要求使用關聯式資料庫（SQLite/PostgreSQL）。",
+      "步驟 1、2、4 的 `next` 欄位為 null，未完整串接整個工作流程。",
+      "測試員步驟中提到「測試四個函式」，但介面規格中定義了多達 9 個核心函式與 CLI，測試範圍明顯不足。"
+    ]
+  },
+  {
+    "round": 1,
+    "reviewer_model": "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free",
+    "approve": false,
+    "issues": [
+      "資料庫設計師角色與步驟不必要且與需求衝突：需求明確要求使用 JSON 檔案 (events.json) 存儲資料，不使用關聯式資料庫；步驟 2 要求設計 SQLite/PostgreSQL 表結構，會誤導工程師採用錯誤的存儲方式。建議移除此步驟，或改為「資料模型設計師」定義 JSON 結構。",
+      "工程師步驟指令矛盾：指令要求「以 SQLite 實作」卻又說「資料存 events.json」，SQLite 會產生二進位資料庫檔，不符合需求規定的 JSON 文字檔格式。指令應改為「直接讀寫 events.json，使用 Python 標準函式庫 json 模組實作所有函式」。",
+      "測試員步驟指令與驗收不一致：指令僅提到「測試四個函式」，但驗收要求「涵蓋介面規格中每個函式」（共 8 個）。指令應明確列出所有需測試的函式名稱。",
+      "工程師步驟驗收缺少 CLI 行為檢查：驗收只檢查函式簽名，未包含 CLI 輸出 JSON 到 stdout、錯誤輸出到 stderr、結束代碼 0/非 0 等需求規定。建議在驗收中加入 CLI 完整行為驗證。",
+      "工程師步驟指令未明列關鍵細節：email 正規化規則（去空白、轉小寫、單一 @）、回覆狀態限定值、日期格式驗證等。雖然驗收要求符合介面規格，但指令應明確提醒這些易漏細節。",
+      "資料庫設計師步驟驗收允許 PostgreSQL：需求限定只能用 Python 標準函式庫，PostgreSQL 需額外套件，不符合限制。"
+    ]
+  }
+]

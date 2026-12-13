@@ -1,0 +1,13 @@
+{
+  "scale": "中",
+  "needs_ui": false,
+  "needs_storage": true,
+  "needs_database": false,
+  "risks": [
+    "資料格式錯誤",
+    "email 處理錯誤",
+    "狀態轉換錯誤",
+    "日期解析錯誤"
+  ],
+  "decisions": "無需資料庫設計師，由需求分析師整理 JSON 資料模型；工程師需直接操作 events.json 檔案；測試員需測試所有核心函式與 CLI。"
+}

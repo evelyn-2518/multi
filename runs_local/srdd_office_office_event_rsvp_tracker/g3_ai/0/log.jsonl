@@ -1,0 +1,13 @@
+{"ts": "2026-12-13T09:26:55+00:00", "step": "sop_generate", "role": "SOP生成代理", "model": "ollama/qwen2.5-coder-16k", "tokens_in": 2667, "tokens_out": 573, "cost_usd": 0.0, "latency_s": 40.188}
+{"ts": "2026-12-13T09:27:11+00:00", "step": "sop_review", "role": "SOP審核者", "model": "gemini-3.5-flash-lite", "tokens_in": 1884, "tokens_out": 132, "cost_usd": 0.0008952, "latency_s": 16.134}
+{"ts": "2026-12-13T09:28:17+00:00", "step": "sop_review", "role": "SOP審核者", "model": "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free", "tokens_in": 2221, "tokens_out": 2882, "cost_usd": 0.00631925, "latency_s": 65.548}
+{"ts": "2026-12-13T09:28:54+00:00", "step": "sop_refine_r1", "role": "SOP生成代理", "model": "ollama/qwen2.5-coder-16k", "tokens_in": 4038, "tokens_out": 623, "cost_usd": 0.0, "latency_s": 37.048}
+{"ts": "2026-12-13T09:29:30+00:00", "step": "sop_refine_r1_fix1", "role": "SOP生成代理", "model": "ollama/qwen2.5-coder-16k", "tokens_in": 4737, "tokens_out": 629, "cost_usd": 0.0, "latency_s": 36.151}
+{"ts": "2026-12-13T09:30:22+00:00", "step": "step1", "role": "需求分析師", "model": "ollama/qwen2.5-coder-16k", "tokens_in": 1322, "tokens_out": 1132, "cost_usd": 0.0, "latency_s": 51.972}
+{"ts": "2026-12-13T09:30:34+00:00", "step": "step2", "role": "資料模型設計師", "model": "ollama/qwen2.5-coder-16k", "tokens_in": 2428, "tokens_out": 211, "cost_usd": 0.0, "latency_s": 12.08}
+{"ts": "2026-12-13T09:31:43+00:00", "step": "step3", "role": "工程師", "model": "ollama/qwen2.5-coder-16k", "tokens_in": 2711, "tokens_out": 1336, "cost_usd": 0.0, "latency_s": 69.039}
+{"ts": "2026-12-13T09:32:50+00:00", "step": "step4", "role": "測試員", "model": "ollama/qwen2.5-coder-16k", "tokens_in": 3782, "tokens_out": 1180, "cost_usd": 0.0, "latency_s": 66.772}
+{"ts": "2026-12-13T09:32:57+00:00", "step": "step4_testfix", "role": "測試員", "model": "ollama/qwen2.5-coder-16k", "tokens_in": 4741, "tokens_out": 4, "cost_usd": 0.0, "latency_s": 4.644}
+{"ts": "2026-12-13T09:34:16+00:00", "step": "step3_fix", "role": "工程師", "model": "ollama/qwen2.5-coder-16k", "tokens_in": 4753, "tokens_out": 1336, "cost_usd": 0.0, "latency_s": 78.952}
+{"ts": "2026-12-13T09:34:21+00:00", "step": "step4_testfix", "role": "測試員", "model": "ollama/qwen2.5-coder-16k", "tokens_in": 4741, "tokens_out": 4, "cost_usd": 0.0, "latency_s": 3.616}
+{"ts": "2026-12-13T09:35:40+00:00", "step": "step3_fix", "role": "工程師", "model": "ollama/qwen2.5-coder-16k", "tokens_in": 4753, "tokens_out": 1336, "cost_usd": 0.0, "latency_s": 78.643}

@@ -1,0 +1,7 @@
+task_id,type,source,model,status,executability,pass_rate,passed,total,iterations,self_tests_passed,self_tests_total,n_steps,total_tokens,total_cost,total_time,error
+srdd_office_office_event_rsvp_tracker,tool,local,ollama/qwen2.5-coder-16k,ok,3,0.7333,11,15,2,0,8,4,56156,0.007214,565.958,
+srdd_office_office_event_rsvp_tracker,tool,cloud,cloudflare/@cf/qwen/qwen3.8-27b,ok,4,1.0,15,15,0,10,10,4,26577,0.039932,326.465,
+srdd_finance_expense_categorizer,data,local,ollama/qwen2.5-coder-16k,failed,1,0.0,0,0,0,0,0,,38935,0.010006,360.766,"SOPGenerationError('SOP 經 3 次修正仍未通過驗證：[\'測試步驟 4 的 next 必須是 ""on_test_fail: <工程師步驟 id>""，目前是 None\']')"
+srdd_finance_expense_categorizer,data,cloud,cloudflare/@cf/qwen/qwen3.8-27b,ok,4,1.0,15,15,2,8,8,3,26498,0.038177,205.279,
+srdd_puzzle_game_block_swap_challenge,game,local,ollama/qwen2.5-coder-16k,failed,1,0.0,0,0,0,0,0,,37528,0.010227,305.904,"SOPGenerationError(""SOP 經 3 次修正仍未通過驗證：['測試步驟 4 的 on_test_fail 指向步驟 4，但該步驟沒有產出程式檔（.py）']"")"
+srdd_puzzle_game_block_swap_challenge,game,cloud,cloudflare/@cf/qwen/qwen3.8-27b,ok,3,0.8667,13,15,2,6,11,4,55358,0.088938,569.697,

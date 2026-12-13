@@ -1,0 +1,62 @@
+{
+  "project": "Office Event RSVP Tracker",
+  "steps": [
+    {
+      "id": 1,
+      "role": "需求分析師",
+      "instruction": "整理使用者故事與功能清單，並逐條列出介面規格中的函式簽名、回傳值、CLI 參數與資料檔名稱。",
+      "input": [
+        "requirement"
+      ],
+      "output": [
+        "requirements_analysis.md"
+      ],
+      "acceptance": "每個功能都有對應的使用者故事；介面規格逐字列出且沒有遺漏。",
+      "next": null
+    },
+    {
+      "id": 2,
+      "role": "資料庫設計師",
+      "instruction": "設計資料庫結構：events 表包含 id, name, date；attendees 表包含 event_id, email, status。",
+      "input": [
+        "requirement",
+        "requirements_analysis.md"
+      ],
+      "output": [
+        "database_design.md"
+      ],
+      "acceptance": "資料庫表結構符合需求；可以使用 SQLite 或 PostgreSQL。",
+      "next": null
+    },
+    {
+      "id": 3,
+      "role": "工程師",
+      "instruction": "以 SQLite 實作 main.py：提供 create_event、invite、respond、remove_guest、get_guests、pending_reminders、attendance_report、upcoming_events，資料存 events.json；CLI：`python main.py report <event_id>`。",
+      "input": [
+        "requirement",
+        "requirements_analysis.md",
+        "database_design.md"
+      ],
+      "output": [
+        "main.py"
+      ],
+      "acceptance": "函式名稱、簽名與回傳值完全符合介面規格；import main 不會啟動伺服器；只用標準函式庫。",
+      "next": null
+    },
+    {
+      "id": 4,
+      "role": "測試員",
+      "instruction": "用 pytest 撰寫 test_main.py：在 tmp_path 中測試四個函式的正常與邊界情況（不存在的 id、狀態轉換錯誤、date 解析錯誤），並測試 events.json 的持久化。",
+      "input": [
+        "requirement",
+        "requirements_analysis.md",
+        "main.py"
+      ],
+      "output": [
+        "test_main.py"
+      ],
+      "acceptance": "涵蓋介面規格中每個函式；測試不依賴網路；全部通過。",
+      "next": "on_test_fail: 3"
+    }
+  ]
+}

@@ -960,3 +960,9 @@ def run_task(task_dir: str, group: str, out_dir: str, model: str, seed: int) -> 
     - **請補一條限制：兩台電腦的 Python 版本不同（A 3.9、B 3.13）**。B 電腦產生的 Notebook Linker g3 seed 0 與 Data Correlation g3 seed 0 用了 `str | None` 寫法，在 3.9 連 import 都失敗。正式驗收統一在 B 的 3.13 執行，所以**現有分數不受影響**；但生成時的自我測試與修正迴圈是在各自的版本上跑，修正輪數可能受版本影響。重現時請用 3.13（`README.md` 寫的「3.9 以上」A 會改）。
     - `report/系統實作.md` 已改成 48 個 run（第 3.3、4、8 節）。第 6 節限制第 2 項「為什麼另外 4 題沒有補」也已過時，seed 選擇性的問題已消除，但「每題只有 2 個 seed」仍是限制。
     - **B10（RQ3 本機模型）由 A 跑**，B 不用做；結果出來會寫在下一點。
+42. **B10（RQ3 本機模型）已由 A 完成，請 B 併入結果分析章節（2026-12-13）**：
+    - **結果**：本機 `qwen2.5-coder:7b` 當主模型，g3 × 3 題 × seed 0。Office RSVP 11/15（雲端 15/15）；Expense Categorizer 與 Block Swap **失敗**，沒有產生程式（雲端 15/15、13/15）。結論：在這個設定下還不能取代雲端主模型。
+    - **兩次失敗都在「依審核意見修正 SOP」這一步**，初版原本合格。這是模型能力問題，不是額度或連線問題，所以照實列入、不重跑。
+    - **B 要做的事**：把 `report/RQ3本機模型.md`（可直接用的段落）併入 `report/結果分析.md`。表在 `results/table_rq3.md`、`results/local_rq3.csv`。
+    - **不會影響正式實驗**：輸出另存在 `runs_local/`，`run_all`、`eval.collect`、`analyze` 都讀不到。程式是 `experiments/run_local.py`；只重算表用 `--report-only`（請用 Python 3.13）。
+    - **這 3 份本機 SOP 不要拿去給評審評分**，也不要併進 RQ1、RQ2 的統計。

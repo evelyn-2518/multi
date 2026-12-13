@@ -270,12 +270,12 @@ def run_task(task_dir: str, group: str, out_dir: str, model: str, seed: int) -> 
 ---
 
 ## 4. 完成定義
-- [ ] `pytest tests_internal -q` 全過
-- [ ] `python -m executor.run --task tasks/_dev/dev_todo --group g3_ai --seed 0` 產出完整資料夾
-- [ ] g2 同上
-- [ ] 任何錯誤都不會讓 `run_task` 拋出到外層（都寫成 meta）
-- [ ] 系統從未讀取 `acceptance/` 或 `_reference/`
-- [ ] 整個流程只呼叫 2.7 列出的免費端點；`.env` 沒有任何付費金鑰
+- [x] `pytest tests_internal -q` 全過
+- [x] `python -m executor.run --task tasks/_dev/dev_todo --group g3_ai --seed 0` 產出完整資料夾
+- [x] g2 同上
+- [x] 任何錯誤都不會讓 `run_task` 拋出到外層（都寫成 meta）
+- [x] 系統從未讀取 `acceptance/` 或 `_reference/`
+- [ ] （待 A 本人確認 `.env`）整個流程只呼叫 2.7 列出的免費端點；`.env` 沒有任何付費金鑰
 
 ---
 

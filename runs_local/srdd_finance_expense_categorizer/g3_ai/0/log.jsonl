@@ -1,0 +1,8 @@
+{"ts": "2026-12-13T09:36:12+00:00", "step": "sop_generate", "role": "SOP生成代理", "model": "ollama/qwen2.5-coder-16k", "tokens_in": 2451, "tokens_out": 540, "cost_usd": 0.0, "latency_s": 27.005}
+{"ts": "2026-12-13T09:36:45+00:00", "step": "sop_generate_fix1", "role": "SOP生成代理", "model": "ollama/qwen2.5-coder-16k", "tokens_in": 3056, "tokens_out": 666, "cost_usd": 0.0, "latency_s": 33.782}
+{"ts": "2026-12-13T09:36:47+00:00", "step": "sop_review", "role": "SOP審核者", "model": "gemini-3.5-flash-lite", "tokens_in": 1748, "tokens_out": 273, "cost_usd": 0.0012069, "latency_s": 1.623}
+{"ts": "2026-12-13T09:38:30+00:00", "step": "sop_review", "role": "SOP審核者", "model": "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free", "tokens_in": 2028, "tokens_out": 4146, "cost_usd": 0.008799, "latency_s": 103.187}
+{"ts": "2026-12-13T09:39:16+00:00", "step": "sop_refine_r1", "role": "SOP生成代理", "model": "ollama/qwen2.5-coder-16k", "tokens_in": 3894, "tokens_out": 786, "cost_usd": 0.0, "latency_s": 45.625}
+{"ts": "2026-12-13T09:40:02+00:00", "step": "sop_refine_r1_fix1", "role": "SOP生成代理", "model": "ollama/qwen2.5-coder-16k", "tokens_in": 4789, "tokens_out": 792, "cost_usd": 0.0, "latency_s": 45.757}
+{"ts": "2026-12-13T09:40:51+00:00", "step": "sop_refine_r1_fix2", "role": "SOP生成代理", "model": "ollama/qwen2.5-coder-16k", "tokens_in": 5657, "tokens_out": 792, "cost_usd": 0.0, "latency_s": 49.24}
+{"ts": "2026-12-13T09:41:45+00:00", "step": "sop_refine_r1_fix3", "role": "SOP生成代理", "model": "ollama/qwen2.5-coder-16k", "tokens_in": 6525, "tokens_out": 792, "cost_usd": 0.0, "latency_s": 54.493}

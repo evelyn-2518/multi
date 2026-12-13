@@ -1,0 +1,78 @@
+{
+  "project": "Block Swap Challenge",
+  "steps": [
+    {
+      "id": 1,
+      "role": "需求分析師",
+      "instruction": "整理遊戲規則與功能清單，包括盤面表示方式、消除規則、遊戲狀態判斷、交換邏輯等。",
+      "input": [
+        "requirement"
+      ],
+      "output": [
+        "requirements_analysis.md"
+      ],
+      "acceptance": "所有遊戲規則與功能清單都已整理完成且符合介面規格。",
+      "next": null
+    },
+    {
+      "id": 2,
+      "role": "工程師",
+      "instruction": "實現 find_matches 函式，回傳盤面上所有屬於配對的方塊座標。",
+      "input": [
+        "requirement",
+        "requirements_analysis.md"
+      ],
+      "output": [
+        "find_matches.py"
+      ],
+      "acceptance": "函式名稱、簽名與回傳值完全符合介面規格；函式可正常運行且通過單元測試。",
+      "next": null
+    },
+    {
+      "id": 3,
+      "role": "工程師",
+      "instruction": "實現 Game 類，包括 __init__、swap、board、score、moves_left、cleared、status 函式。",
+      "input": [
+        "requirement",
+        "requirements_analysis.md",
+        "find_matches.py"
+      ],
+      "output": [
+        "game.py"
+      ],
+      "acceptance": "函式名稱、簽名與回傳值完全符合介面規格；函式可正常運行且通過單元測試。",
+      "next": null
+    },
+    {
+      "id": 4,
+      "role": "測試員",
+      "instruction": "用 pytest 撰寫 test_game.py，測試 find_matches 以及 Game 類的各個函式，包括邊界情況和異常處理。",
+      "input": [
+        "requirement",
+        "requirements_analysis.md",
+        "find_matches.py",
+        "game.py"
+      ],
+      "output": [
+        "test_game.py"
+      ],
+      "acceptance": "涵蓋介面規格中每個函式；測試不依賴網路；全部通過。",
+      "next": "on_test_fail: 3"
+    },
+    {
+      "id": 5,
+      "role": "工程師",
+      "instruction": "實現 main.py，啟動遊戲並接收使用者輸入的交換指令。",
+      "input": [
+        "requirement",
+        "requirements_analysis.md",
+        "game.py"
+      ],
+      "output": [
+        "main.py"
+      ],
+      "acceptance": "函式名稱、簽名與回傳值完全符合介面規格；import main 不會啟動遊戲；只用標準函式庫。",
+      "next": null
+    }
+  ]
+}
