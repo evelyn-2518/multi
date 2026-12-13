@@ -1,0 +1,13 @@
+{
+  "scale": "中",
+  "needs_ui": false,
+  "needs_storage": true,
+  "needs_database": false,
+  "risks": [
+    "方塊滑動規則邊界（碰到出口、方塊、牆、邊界）實作錯誤",
+    "過關後狀態處理錯誤",
+    "存檔讀寫與例外處理錯誤",
+    "關卡無解或格式錯誤"
+  ],
+  "decisions": "不需要 GUI，省略 UI 設計師；進度用 JSON 檔，不需要資料庫設計師；加入解謎設計師確保 LEVELS 可解且難度遞增；加入測試員驗證滑動與存檔規則。"
+}

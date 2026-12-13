@@ -1,0 +1,14 @@
+{
+  "task_id": "srdd_finance_expense_categorizer",
+  "group": "g1_nosop",
+  "seed": 1,
+  "model": "cloudflare/@cf/qwen/qwen3.8-27b",
+  "status": "ok",
+  "iterations": 1,
+  "self_tests_passed": 11,
+  "self_tests_total": 11,
+  "total_tokens": 6184,
+  "total_cost": 0.013443,
+  "total_time": 234.955,
+  "error": null
+}

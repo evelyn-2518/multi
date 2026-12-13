@@ -1,0 +1,13 @@
+{
+  "scale": "中",
+  "needs_ui": false,
+  "needs_storage": true,
+  "needs_database": false,
+  "risks": [
+    "notes.json 讀寫錯誤導致資料遺失",
+    "連結重複或方向錯誤",
+    "find_path 路徑錯誤或死循環",
+    "id 遞增與刪除後不重複使用處理錯誤"
+  ],
+  "decisions": "不需要 UI，省略 UI 設計師；資料量小，用 JSON 檔即可，不需要資料庫設計師；find_path 與連結規則較複雜，加入架構師設計資料結構與演算法，降低工程師實作風險。"
+}
