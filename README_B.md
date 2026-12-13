@@ -1160,3 +1160,4 @@ def run_task(task_dir: str, group: str, out_dir: str, model: str, seed: int) -> 
     - **第 14 頁**：拿掉 `self.grid = grid` 與 `main.py`，改寫成「忘了把地圖存起來」「主程式沒有提供規定的 3 個功能」。
     - 第 3、5、6、9、18 頁只把 `main.py`、`pytest`、`docs／code／tests`、α 等用語換成白話，意思不變。
     - 請 B 看一下第 4、14 頁的文字。
+49. **簡報配色改成米色底＋深藍（2026-12-13）**：取代第 48 點的灰綠色。只換顏色，文字、數字、頁碼都沒有變，B 不用重新核對。
