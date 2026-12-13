@@ -196,19 +196,45 @@ def write(path: Path, text: str) -> None:
     print(f"  已寫出 {path.name}")
 
 
-HEADER_NOTE = ("> 本檔由 `python -m experiments.analyze` 產生。題數受免費 API 額度限制"
-               "（方案 C：8 題 × 3 組 × seed 0，另對 4 題補 seed 1，共 36 個 run），"
-               "所有檢定結論以「趨勢」表述；檢定以題目為單位，同題的多個 seed 先平均。\n"
-               ">\n"
-               "> **seed 1 的 4 題是刻意挑 seed 0 有組別失分的題目**（Data Correlation、"
-               "Puzzle Path Finder、Block Swap、Calculation Assistant），因此 seed 1 的平均較高"
-               "有一部分來自回歸平均，**不要單獨拿 seed 1 的平均和 seed 0 比**。\n")
+_NOTE_CACHE: str = ""
+
+
+def header_note(rows: list[dict] | None = None) -> str:
+    """表頭說明。規模與 seed 是否齊全都從資料算出來，不寫死 —— 寫死過一次，
+    補完 seed 1 之後整段就變成錯的（README 第 41 點）。
+
+    有些表的函式沒有 `rows`（`table_agreement`、`table_review` 只拿 scores），
+    所以第一次帶 rows 呼叫時把結果快取起來，之後可以無參數取用。
+    """
+    global _NOTE_CACHE
+    if rows is None:
+        return _NOTE_CACHE
+    tasks = {r["task_id"] for r in rows}
+    seeds_of = {t: {r["seed"] for r in rows if r["task_id"] == t} for t in tasks}
+    counts = sorted({len(v) for v in seeds_of.values()})
+    n = len(rows)
+    note = ("> 本檔由 `python -m experiments.analyze` 產生。題數受免費 API 額度限制"
+            f"（{len(tasks)} 題 × {len(GROUPS)} 組，共 {n} 個 run），"
+            "所有檢定結論以「趨勢」表述；檢定以題目為單位，同題的多個 seed 先平均。\n")
+    if len(counts) == 1 and counts[0] > 1:
+        note += (">\n"
+                 f"> **每一題都有 {counts[0]} 個 seed**，沒有「只重跑失分題目」的選擇偏誤；"
+                 "因此每題權重相同，run 平均與題目平均的平均值一致（標準差仍不同）。\n")
+    elif len(counts) > 1:
+        multi = sorted(t for t in tasks if len(seeds_of[t]) > 1)
+        note += (">\n"
+                 f"> **只有 {len(multi)}/{len(tasks)} 題有第二個 seed**"
+                 f"（{', '.join(t.replace('srdd_', '') for t in multi)}）。"
+                 "若這些題目是挑失分的題目補的，其平均會因回歸平均而偏高，"
+                 "**不要單獨拿不同 seed 的平均互比**。\n")
+    _NOTE_CACHE = note
+    return note
 
 
 # ---------------------------------------------------------------- RQ1
 
 def table_rq1(rows: list[dict]) -> None:
-    lines = ["# RQ1：三組的程式品質比較", "", HEADER_NOTE, ""]
+    lines = ["# RQ1：三組的程式品質比較", "", header_note(rows), ""]
     lines += ["## 各組指標（平均 ± 標準差）", "",
               "| 組別 | n | 可執行性 (1–4) | 驗收通過率 | 修正輪數 | 等價成本 (USD) | 時間平均 (s) | 時間加總 (s) | status=ok |",
               "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
@@ -267,10 +293,10 @@ def table_rq1(rows: list[dict]) -> None:
         lines.append("")
 
     # 以題目為單位的平均：每題先平均 seed，再平均題目。
-    # 為什麼需要這張：不是每一題都有相同數量的 seed。補了 seed 1 的題目在「run 平均」裡
-    # 佔的權重比它的題目數高（4/8 題卻佔 8/12 的 run），而補 seed 的題目剛好是 seed 0
-    # 失分的那些，於是 run 平均會被這幾題的權重拉動。本表每題一票，與下面的 Wilcoxon
-    # 用同一套加權，所以不受「哪幾題有第二個 seed」影響。
+    # 為什麼需要這張：各題 seed 數不同時，補了 seed 的題目在「run 平均」裡佔的權重會高於
+    # 它的題目數，而補 seed 的題目往往正是失分的那些，於是 run 平均被那幾題拉動。
+    # 本表每題一票，與下面的 Wilcoxon 用同一套加權，不受「哪幾題有第二個 seed」影響。
+    # seed 數齊全時兩者平均值相同（標準差仍不同），本表就只是對照用。
     seed_counts = {len({r["seed"] for r in rows if r["task_id"] == t})
                    for t in {r["task_id"] for r in rows}}
     unbalanced = len(seed_counts) > 1
@@ -328,10 +354,17 @@ def table_rq1(rows: list[dict]) -> None:
 
     # 逐 seed 對照：補了 seed 1 的題目，變異有多大
     if multi:
-        lines += ["## 補了 seed 1 的題目：逐 seed 對照", "",
-                  "**這 4 題是刻意挑 seed 0 有組別失分的題目**，所以 seed 1 的數字普遍較好，"
-                  "有一部分來自回歸平均。**不要單獨拿 seed 1 的平均和 seed 0 比**；",
-                  "這張表的用途是看「單一 run 的結果有多不穩定」。", "",
+        partial = len(multi) < len(all_tasks)
+        lines += [("## 補了第二個 seed 的題目：逐 seed 對照" if partial
+                   else "## 逐 seed 對照（全部題目）"), ""]
+        if partial:
+            lines += [f"**只有 {len(multi)}/{len(all_tasks)} 題有第二個 seed**，若是挑失分題目補的，"
+                      "seed 1 的數字會因回歸平均而偏高。**不要單獨拿 seed 1 的平均和 seed 0 比**；",
+                      "這張表的用途是看「單一 run 的結果有多不穩定」。", ""]
+        else:
+            lines += ["每一題都有兩個 seed，所以這張表沒有選擇偏誤。"
+                      "它的用途是看「單一 run 的結果有多不穩定」。", ""]
+        lines += [
                   "| 題目 | " + " | ".join(f"{GROUP_ZH[g]} s0 → s1" for g in GROUPS) + " |",
                   "| --- | " + " | ".join("---" for _ in GROUPS) + " |"]
         for t in multi:
@@ -398,19 +431,33 @@ def fig_pass_rate_by_task(rows: list[dict]) -> None:
     width = 0.26
     fig, ax = plt.subplots(figsize=(max(7, len(tasks) * 1.7), 4.2))
     colors = {"g1_nosop": "#9aa5b1", "g2_human": "#2f7ed8", "g3_ai": "#e8743b"}
+    # 同題多個 seed 先平均，和所有表格、Wilcoxon 檢定用同一組數字。
+    # （舊版是 `num(m[0], ...)`，只畫第一個 seed：補了 seed 1 之後圖完全沒變，
+    #  而且會和表格矛盾 —— 例如 Data Correlation 的 g3 圖上是 0.00、表上是 0.50。）
+    # 另外畫出每題各 seed 的最小–最大範圍，因為本研究的主要發現就是離散程度。
     for i, g in enumerate(GROUPS):
-        vals, xs = [], []
+        vals, xs, lo, hi = [], [], [], []
         for j, t in enumerate(tasks):
-            m = [r for r in rows if r["task_id"] == t and r["group"] == g]
-            v = num(m[0], "pass_rate") if m else None
+            m = [num(r, "pass_rate") for r in rows
+                 if r["task_id"] == t and r["group"] == g]
+            m = [v for v in m if v is not None]
+            v = sum(m) / len(m) if m else 0.0
             xs.append(j + (i - 1) * width)
-            vals.append(v if v is not None else 0.0)
+            vals.append(v)
+            lo.append(v - min(m) if m else 0.0)
+            hi.append(max(m) - v if m else 0.0)
         ax.bar(xs, vals, width, label=GROUP_ZH[g], color=colors[g])
+        if any(l or h for l, h in zip(lo, hi)):
+            ax.errorbar(xs, vals, yerr=[lo, hi], fmt="none", ecolor="#333333",
+                        elinewidth=0.9, capsize=2.5, alpha=0.75)
     ax.set_xticks(range(len(tasks)))
     ax.set_xticklabels(labels, fontsize=7)
     ax.set_ylabel("隱藏驗收測試通過率")
     ax.set_ylim(0, 1.05)
-    ax.set_title("每題三組的驗收通過率")
+    seeds = {len({r["seed"] for r in rows if r["task_id"] == t}) for t in tasks}
+    multi = max(seeds) > 1 if seeds else False
+    ax.set_title("每題三組的驗收通過率"
+                 + ("（長條為各 seed 平均，細線為最小–最大範圍）" if multi else ""))
     ax.legend(fontsize=8)
     ax.grid(axis="y", alpha=0.25)
     out = RESULTS_DIR / "fig_pass_rate_by_task.png"
@@ -423,7 +470,7 @@ def fig_pass_rate_by_task(rows: list[dict]) -> None:
 
 def table_rq2(rows: list[dict], scores: list[dict]) -> None:
     sop_rows = [r for r in rows if r["group"] in ("g2_human", "g3_ai") and num(r, "sop_avg") is not None]
-    lines = ["# RQ2：SOP 品質與程式品質的相關", "", HEADER_NOTE, "",
+    lines = ["# RQ2：SOP 品質與程式品質的相關", "", header_note(rows), "",
              f"樣本：g2 + g3 中已有 SOP 評分的 run，共 {len(sop_rows)} 個（以 run 為單位）。", ""]
     if len(sop_rows) < 3:
         lines += ["目前樣本不足 3 個，無法計算 Spearman ρ。等更多 run 與評分完成後重跑本程式。", ""]
@@ -498,7 +545,7 @@ def fig_rq2_scatter(rows: list[dict]) -> None:
 # ---------------------------------------------------------------- 一致性
 
 def table_agreement() -> None:
-    lines = ["# 評審一致性（Krippendorff ordinal α）", "", HEADER_NOTE, ""]
+    lines = ["# 評審一致性（Krippendorff ordinal α）", "", header_note(), ""]
     if not AGREEMENT_CSV.exists():
         lines += ["尚未產生 `results/judge_agreement.csv`。需要至少 2 個評審、2 份 SOP；",
                   "請先執行 `python -m eval.sop_judge`。", ""]
@@ -517,7 +564,7 @@ def table_agreement() -> None:
 # ---------------------------------------------------------------- 審核有沒有用
 
 def table_review(scores: list[dict]) -> None:
-    lines = ["# 多模型審核有沒有用：g3 初版 vs 最終版 SOP", "", HEADER_NOTE, "",
+    lines = ["# 多模型審核有沒有用：g3 初版 vs 最終版 SOP", "", header_note(), "",
              "同一份 SOP 的審核前初版（`sop_draft.json`）與審核後最終版（`sop.json`）由同一批評審評分，",
              "分數差就是多模型審核的效果，不需要額外跑實驗。", ""]
     ok = [s for s in scores if s.get("parse_ok") and s.get("group") == "g3_ai"]
@@ -606,7 +653,7 @@ def judge_predictive_power(rows: list[dict], scores: list[dict]) -> dict[str, di
 
 
 def table_judges(rows: list[dict], scores: list[dict]) -> None:
-    lines = ["# 評審品質分析：哪個模型最適合評 SOP", "", HEADER_NOTE, "",
+    lines = ["# 評審品質分析：哪個模型最適合評 SOP", "", header_note(rows), "",
              "沒有人工標準答案，改用間接指標。**預測力是主要指標**：給高分的 SOP 做出來的程式",
              "真的比較好，代表這個評審最有用（以測試結果為代理標準答案）。", ""]
     all_judges = sorted({s["judge_model"] for s in scores})
@@ -723,7 +770,7 @@ def fig_judges(rows: list[dict], scores: list[dict]) -> None:
 # ---------------------------------------------------------------- 成本
 
 def table_cost(rows: list[dict]) -> None:
-    lines = ["# 成本與用量", "", HEADER_NOTE, "",
+    lines = ["# 成本與用量", "", header_note(rows), "",
              "**實際花費為 0**（全部使用免費方案）。下表的成本是「若改用付費方案的等價成本」，",
              "依 `common/llm.py` 的 `PRICES` 表計算（查詢日期見該檔的 `PRICE_DATE`）。", "",
              "| 組別 | n | 平均 tokens | 加總 tokens | 平均 API 呼叫 | 加總 API 呼叫 | 平均等價成本 | 加總等價成本 |",
@@ -758,6 +805,7 @@ def main(argv: list[str] | None = None) -> int:
     scores = load_scores()
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     print(f"讀入 {len(rows)} 個 run、{len(scores)} 筆 SOP 評分\n")
+    header_note(rows)   # 先算好表頭，讓沒有 rows 的表（agreement、review）也取得到
 
     print("RQ1：")
     table_rq1(rows)

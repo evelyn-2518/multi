@@ -1,6 +1,6 @@
 # RUN_PLAN：實驗執行記錄與排程（步驟 B7／§26-5）
 
-> 最後更新：2026-12-11。由 B 維護。
+> 最後更新：2026-12-13。由 B 維護。
 
 ## 實驗規模
 
@@ -71,6 +71,10 @@ Block Swap Challenge 先前在 A 電腦用 Groq 舊設定跑的 g1、g2 條件�
 | 2026-12-12 晚 | B | **Block Slide Escape g3 跑完（63,009 tokens、597 秒、隱藏驗收 15/15）→ 24/24 齊全。** 08:17 那次因 Cloudflare 額度失敗、半成品自動刪除；21:33 重跑成功 |
 | 2026-12-12 晚 | A | seed 1 剩下 3 題跑完（Data Correlation、Puzzle Path Finder、Calculation Assistant），共 12 個 seed 1 run；Phi-4-mini 補評到 36 份 |
 | 2026-12-12 深夜 | B | 彙整 36 個 run（每一格都和 A 的試算一致）；GPT-OSS 與 Muse Ember 補評 seed 1 的 18 筆 → 評分共 109 筆；修 `analyze.py` 的每題明細／檢定不一致並新增逐 seed 對照表；照 A 第 38 點改完 `report/結果分析.md` 四處 |
+| 2026-12-13 | B | 照 A 第 39 點撤回站不住腳的隔離證據（`log.jsonl` 沒有對話內容）、改寫報告 1.3 節、補 `tests_b/test_g1_isolation.py`；`analyze.py` 新增「以題目為單位的平均」表 |
+| 2026-12-13 16:18–17:17 | A | **剩下 4 題的 seed 1 全部跑完**（Expense Categorizer、Office RSVP、Notebook Linker、Block Slide Escape × 3 組），共 12 個 run → **8 題全部有 2 個 seed，總計 48 個 run**；Phi-4-mini 補評 12 筆（仍全部 5.00） |
+| 2026-12-13 | A | **B10（RQ3 本機模型）**：`qwen2.5-coder:7b` 跑 g3 × 3 題，1 題產出程式（11/15）、2 題在「依審核意見修正 SOP」失敗；輸出另存 `runs_local/`，不併入 RQ1、RQ2 |
+| 2026-12-13 晚 | B | 彙整 48 個 run（與 A 的預查完全一致）；GPT-OSS 與 Muse Ember 各補評 12 筆 → 評分共 **145 筆**；`analyze.py` 的表頭改為依資料自動產生；報告全章更新、併入 RQ3 一節 |
 
 ## 中斷與續跑規則（§24、§27）
 
