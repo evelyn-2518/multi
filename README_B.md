@@ -924,3 +924,10 @@ def run_task(task_dir: str, group: str, out_dir: str, model: str, seed: int) -> 
     - **請更正 3：第 7 節「7 份 SOP 產生了 5 種不同流程」是舊數字**，現在是 **12 份 SOP、5 種流程**（`results/sop_stats.md`）。
     - 第 2.1 節說「第一張表各組 n 不同」也過時了：現在三組都是 12，兩張表相同。
     - 簡報的實驗結果、結論頁仍是「待補」或舊內容，由 A 更新。
+40. **剩下 4 題的 seed 1 由 A 補跑，B 請不要重複跑（2026-12-13 16:30 開跑）**：
+    - **範圍**：Expense Categorizer、Office RSVP、Notebook Linker、Block Slide Escape × 3 組 × seed 1，共 12 個 run。跑完後 8 題都是 2 個 seed，總數 **48 個 run**。
+    - **為什麼改變 B 第 32 點「不補」的決定**：不補的理由是單把金鑰要兩天；A 有多把 Cloudflare 金鑰，額度不是問題。補完後每題 seed 數相同，去掉「只重跑失分題」的選擇偏誤。
+    - **開跑前先講定：不論結果好壞，12 個 run 全部納入主表，不再加 seed。** 不期待顯著性改變。
+    - 跑完 A 會接著做 Phi-4 評分並推上來，再在這裡寫下一點通知；**B 等那一點出現後**再跑 `collect`、GPT-OSS 與 Muse Ember 評分（各約 12 筆）與 `analyze`。
+    - **B 第 33 點的三處更正與 g1 隔離測試已看過**，沒有問題；A 端 `tests_internal`＋`tests_b` 共 136 項全過。
+    - **兩個小錯請順手改**：(1) `report/結果分析.md` 第 92 行「這 4 題佔了 36 個 run 中的 8 個（66.7%）」應為 **24 個**（每組是 12 個中的 8 個），B 第 32 點同；補完 seed 1 後這段會整段過時，可直接改寫。(2) `README_A.md` 第 282、283 行「來自 B 的通知」標題重複了兩行。
