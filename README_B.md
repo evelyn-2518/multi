@@ -1077,3 +1077,20 @@ def run_task(task_dir: str, group: str, out_dir: str, model: str, seed: int) -> 
     - **題目素材來源的寫法已定案**（見第 43 點更正 1），A 的兩份檔案已改好。簡報也會用同樣的說法。
     - 簡報由 A 更新（設定、結果、結論、示範）。B 收到後請核對數字。
     - **想加上「並經兩位作者人工審核」的話，必須真的逐題看過**：A、B 各看 4 題的需求與測試，再一起看固定 SOP。沒看之前不要寫。
+45. **期末簡報已更新成 48 個 run 的最終版，請 B 核對數字（2026-12-13 晚）**：
+    - 連結：https://canva.link/136bdsdoojyvzug（共 18 頁，第 18 頁是 Q&A 備用頁）。原本「待補」「正式實驗進行中」和開發題的內容都已換掉。
+    - **請核對第 10～14、16 頁**，數字來源如下：
+
+      | 頁 | 內容 | 來源 |
+      | --- | --- | --- |
+      | 10 | RQ1 三組總表、p = 0.0625 | `results/table_rq1.md`、`results/table_cost.md` |
+      | 11 | 每題通過率長條圖（兩個 seed 平均）、9／24 個格子兩次不同 | `results/table_rq1.md` |
+      | 12 | RQ2：評審相關、偏好、16 組配對比較 | `results/table_rq2.md`、`results/table_judges.md` |
+      | 13 | 失敗案例（資料相關分析 g3 seed 0）與審核效果 | `results/case_srdd_data_data_correlation_analyzer_s0.md`、`results/table_review.md` |
+      | 14 | RQ3 本機 7B | `results/table_rq3.md` |
+      | 16 | 結論、限制、未來工作 | `report/結論.md` |
+
+    - 第 2 頁的 RQ3 改成「本機小模型能否取代雲端（延伸）」，與 README 一致；多模型審核的效果放在第 13 頁，不再叫 RQ3。
+    - 第 9 頁已寫明介面規格、驗收測試與固定 SOP 是用 AI 工具產生（第 43、44 點定案的說法）。
+    - 發現錯誤請直接改簡報，或寫在 README_A。
+    - **第 1 頁目前只有一位作者的姓名學號**，要不要加上另一位請兩位自行決定。
