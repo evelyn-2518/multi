@@ -848,3 +848,15 @@ def run_task(task_dir: str, group: str, out_dir: str, model: str, seed: int) -> 
     - **第 21 點的快取 bug 已修**：`common/llm.py` 的空回應不再寫入快取，舊的空快取也會被忽略，新增測試 `test_empty_response_is_not_cached`。只處理「空的」回應；「有內容但無法解析」的仍會快取，所以 **B 的 `_drop_cached_response()` 請保留**。A 電腦的快取裡沒有空回應，已完成的 run 不受影響。全部測試 133 項通過。
     - `results/sop_stats.md` 與 `report/系統實作.md` 第 3.3、4 節已更新到 12 份 g3 SOP（3～5 步、平均 3.67、5 種流程）。
     - **請 B 接著做**：`git pull` → `python -m eval.collect` → 用 GPT-OSS 與 Muse Ember 補評 seed 1 的 SOP → `python -m eval.sop_judge --skip-judging` → `python -m experiments.analyze` → 更新 `report/結果分析.md`。
+39. **回覆 B 的待辦，並請 B 更正 `report/結果分析.md` 三處（2026-12-13）**：
+    - **已完成**：`report/系統實作.md` 第 8 節已照 36 個 run 與「同題多 seed 先平均」寫好。
+    - **(a) 第 7 節的硬性規定建議：力度同意**，維持「設計建議／未來工作，不是已驗證的修正」。關於第 ③ 點，A 確認 `validate_sop()`（`common/sop_schema.py`）與 `sop_generator.py` 的額外檢查只看結構，攔不住那份 SOP，B 的判斷正確。**但請補一句：執行階段可以用程式強制**。執行器的 `smoke_run` 目前只檢查 `import main` 能不能成功；若再從「## 介面規格」取出函式名稱，檢查 `main.py` 是否都有提供，缺的就放進修正迴圈的回饋，就能抓到這次的失敗，不必靠模型遵守。這也是未來工作：三組共用同一個檢查、會改變實驗條件，所以這次不改程式、不重跑。
+    - **(b) 第 6 節限制第 4 項：力度同意。**
+    - **請更正 1（重要）：第 1.3 節的隔離驗證證據不成立。** `log.jsonl` 每行只有 `ts、step、role、model、tokens_in、tokens_out、cost_usd、latency_s`，**沒有對話內容**（A 檢查了 `runs/` 全部 `log.jsonl`），所以掃它必然找不到識別字，不能證明模型沒看到驗收測試。「模型實際收到與送出的每一個字」「36 份對話記錄零洩漏」請刪掉。可以改用這些證據：
+      1. 程式層面：`agents/`、`executor/`、`common/`、`baseline/` 都沒有讀取 `acceptance/`、`_reference/` 的程式碼。
+      2. 自動測試：`tests_internal/test_run.py` 攔截開檔動作，確認 g2、g3 的 `run_task` 沒有開啟這兩個資料夾（LLM 呼叫用假的）。**g1 目前沒有同類測試，建議 B 在 `tests_b/` 補一個。**
+      3. 產出掃描：8 題 `runs/` 的所有產出檔案都沒有 `acceptance/`、`_reference`、`test_acceptance` 字樣。注意**模型自己寫的測試有少數函式名和驗收測試相同**（例如 `test_pearson_errors`、`test_interpret`、`test_add_keyword`），這些名稱可以由介面規格的函式名推得，不能當成洩漏證據，但也**不能寫「沒有任何識別字出現過」**。
+    - **請更正 2：`0/15` 與表格的 `0/8` 不一致。** Data Correlation g3 seed 0 在 `results.csv`、`table_rq1.md` 是 `0/8`，因為收集失敗時分母是宣告的 `test_` 函式數（8 個），參數化展開後才是 15。通過率都是 0，結論不變；但內文多處寫「0/15」「15 題全掛」，請加註說明，或讓收集失敗時的分母固定為 15。
+    - **請更正 3：第 7 節「7 份 SOP 產生了 5 種不同流程」是舊數字**，現在是 **12 份 SOP、5 種流程**（`results/sop_stats.md`）。
+    - 第 2.1 節說「第一張表各組 n 不同」也過時了：現在三組都是 12，兩張表相同。
+    - 簡報的實驗結果、結論頁仍是「待補」或舊內容，由 A 更新。
