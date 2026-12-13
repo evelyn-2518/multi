@@ -112,3 +112,15 @@
 {"ts": "2026-12-12T14:28:58+00:00", "step": "sop_judge_final", "role": "judge", "model": "openrouter/meta/muse-ember-1.1:free", "tokens_in": 1220, "tokens_out": 4802, "cost_usd": 0.0017661, "latency_s": 23.18}
 {"ts": "2026-12-12T14:28:58+00:00", "step": "sop_judge_draft", "role": "judge", "model": "groq/openai/gpt-oss-120b", "tokens_in": 1498, "tokens_out": 387, "cost_usd": 0.00076911, "latency_s": 0.0}
 {"ts": "2026-12-12T14:28:58+00:00", "step": "sop_judge_draft", "role": "judge", "model": "openrouter/meta/muse-ember-1.1:free", "tokens_in": 1220, "tokens_out": 4802, "cost_usd": 0.0017661, "latency_s": 0.0}
+{"ts": "2026-12-13T09:18:17+00:00", "step": "sop_judge_final", "role": "judge", "model": "ollama/phi4-mini-8k", "tokens_in": 2086, "tokens_out": 137, "cost_usd": 0.0, "latency_s": 0.0}
+{"ts": "2026-12-13T09:18:30+00:00", "step": "sop_judge_final", "role": "judge", "model": "ollama/phi4-mini-8k", "tokens_in": 1975, "tokens_out": 144, "cost_usd": 0.0, "latency_s": 13.346}
+{"ts": "2026-12-13T09:18:30+00:00", "step": "sop_judge_draft", "role": "judge", "model": "ollama/phi4-mini-8k", "tokens_in": 1975, "tokens_out": 144, "cost_usd": 0.0, "latency_s": 0.0}
+{"ts": "2026-12-13T09:18:31+00:00", "step": "sop_judge_final", "role": "judge", "model": "ollama/phi4-mini-8k", "tokens_in": 2098, "tokens_out": 141, "cost_usd": 0.0, "latency_s": 0.0}
+{"ts": "2026-12-13T09:18:34+00:00", "step": "sop_judge_final", "role": "judge", "model": "ollama/phi4-mini-8k", "tokens_in": 2033, "tokens_out": 142, "cost_usd": 0.0, "latency_s": 3.117}
+{"ts": "2026-12-13T09:18:34+00:00", "step": "sop_judge_draft", "role": "judge", "model": "ollama/phi4-mini-8k", "tokens_in": 2033, "tokens_out": 142, "cost_usd": 0.0, "latency_s": 0.0}
+{"ts": "2026-12-13T09:18:34+00:00", "step": "sop_judge_final", "role": "judge", "model": "ollama/phi4-mini-8k", "tokens_in": 2316, "tokens_out": 144, "cost_usd": 0.0, "latency_s": 0.0}
+{"ts": "2026-12-13T09:18:37+00:00", "step": "sop_judge_final", "role": "judge", "model": "ollama/phi4-mini-8k", "tokens_in": 2248, "tokens_out": 140, "cost_usd": 0.0, "latency_s": 3.153}
+{"ts": "2026-12-13T09:18:37+00:00", "step": "sop_judge_draft", "role": "judge", "model": "ollama/phi4-mini-8k", "tokens_in": 2248, "tokens_out": 140, "cost_usd": 0.0, "latency_s": 0.0}
+{"ts": "2026-12-13T09:18:37+00:00", "step": "sop_judge_final", "role": "judge", "model": "ollama/phi4-mini-8k", "tokens_in": 2159, "tokens_out": 146, "cost_usd": 0.0, "latency_s": 0.0}
+{"ts": "2026-12-13T09:18:40+00:00", "step": "sop_judge_final", "role": "judge", "model": "ollama/phi4-mini-8k", "tokens_in": 2039, "tokens_out": 148, "cost_usd": 0.0, "latency_s": 3.231}
+{"ts": "2026-12-13T09:18:40+00:00", "step": "sop_judge_draft", "role": "judge", "model": "ollama/phi4-mini-8k", "tokens_in": 2039, "tokens_out": 148, "cost_usd": 0.0, "latency_s": 0.0}

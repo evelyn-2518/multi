@@ -19,7 +19,7 @@
 
 ## 1. 安裝
 
-需要 Python 3.9 以上。
+建議使用 Python 3.13（正式的隱藏驗收與分析都在 3.13 上執行）。系統本身在 3.9 也能跑，但部分生成的程式使用 `str | None` 寫法，需要 3.10 以上；`experiments/analyze.py` 需要 3.12 以上。
 
 ```bash
 python -m venv .venv
