@@ -1181,3 +1181,14 @@ def run_task(task_dir: str, group: str, out_dir: str, model: str, seed: int) -> 
     - 第一層是自我測試，用來修程式：AI 寫程式 → AI 寫測試 → 隔離執行 → 沒過就修正，最多 2 輪，三組上限相同。
     - 第二層是隱藏驗收測試，用來打分數：15 項，AI 看不到，三組用同一份，算通過率後換算成 1–4 分。
     - 頁面下方寫了「8 題的參考解答都是 15／15」，A 在 2026-12-14 用 `python -m eval.check_tasks` 重跑確認過。
+55. **簡報最後加了 5 頁 Q&A 補充頁，共 26 頁（2026-12-14）**：第 1～19 頁沒有變。第 20 頁是後來加的「Thank you very much!」，A 這次沒有動。原本的備用頁「SOP 品質怎麼評分？」現在是第 21 頁。請 B 核對第 22～26 頁的數字：
+
+    | 頁 | 內容 | 來源 |
+    | --- | --- | --- |
+    | 22 | 主表：三組整體結果（平均 ± 標準差） | `results/table_rq1.md`、`results/table_cost.md`、`results/results.csv` |
+    | 23 | 主表明細：48 次的通過項數、可執行性分數、修正輪數 | `results/results.csv` |
+    | 24 | 統計檢定：四項比較的 W 與 p | `results/table_rq1.md` |
+    | 25 | SOP 四個面向的平均分、α、與通過率的相關 | `results/results.csv`、`results/table_agreement.md`、`results/table_rq2.md` |
+    | 26 | 16 份 AI SOP 各安排了哪些角色 | `results/sop_stats.md` |
+
+    - 第 23 頁資料相關分析 AI SOP 第 1 次寫「0%＊」：`results.csv` 記的是 0／8，因為程式缺少規定的功能，測試無法執行。
